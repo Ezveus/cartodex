@@ -84,4 +84,37 @@ describe("result_modal_controller", () => {
     expect(requests()[0].body.deck_result).toMatchObject({ result: "win", tournament_entry_id: null, round: null })
     expect(option(element).dataset.nextRound).toBe("3")
   })
+
+  // The round field is hidden, not emptied, when the participation goes back to None: whatever it
+  // still holds must not be sent.
+  test("a round left in the hidden field is not sent without a participation", async () => {
+    stubFetch(saved({ result: "win", tournament_entry_id: null, round: null, next_round: null }))
+    const { element } = await mount(modal, controllers)
+    element.querySelector("dialog").showModal()
+    choose(element, "7")
+    choose(element, "")
+    element.querySelector("[name='deck_result[round]']").value = "3"
+    element.querySelector("[data-result=win]").click()
+
+    element.querySelector("[data-result-modal-target=submitButton]").click()
+    await settle()
+
+    expect(requests()[0].body.deck_result).toMatchObject({ tournament_entry_id: null, round: null })
+  })
+
+  // A bye has no opponent: an archetype being created in the open section is not created for it.
+  test("a bye creates no archetype, even with the new-archetype section open", async () => {
+    stubFetch(saved({ result: "bye", tournament_entry_id: 7, round: 3, next_round: 4 }))
+    const { element } = await mount(modal, controllers)
+    element.querySelector("dialog").showModal()
+    element.querySelector("[data-result-modal-target=createSection]").style.display = "block"
+    element.querySelector("[data-result-modal-target=primaryId]").value = "5"
+    choose(element, "7")
+    element.querySelector("[data-result=bye]").click()
+
+    element.querySelector("[data-result-modal-target=submitButton]").click()
+    await settle()
+
+    expect(requests().map((request) => request.url)).toEqual([ "/api/decks/deck-key/results" ])
+  })
 })

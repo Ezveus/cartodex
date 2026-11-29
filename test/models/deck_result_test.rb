@@ -115,6 +115,17 @@ class DeckResultTest < ActiveSupport::TestCase
     assert_includes taken.errors[:round], "has already been taken"
   end
 
+  # Unique per participation, not per deck: two events played with one deck both have a round 1.
+  test "another participation of the same deck may use the same round" do
+    @deck.deck_results.create!(result: "win", tournament_entry: tournament_entries(:one), round: 1)
+    other = @deck.user.tournament_entries.create!(tournament: tournaments(:two), deck: @deck,
+      deck_version: deck_versions(:one))
+
+    second = @deck.deck_results.new(result: "loss", tournament_entry: other, round: 1)
+
+    assert second.valid?, second.errors.full_messages.to_sentence
+  end
+
   test "a result outside any participation drops the round it was given" do
     result = @deck.deck_results.create!(result: "win", round: 3, deck_version: deck_versions(:one))
 

@@ -25,6 +25,22 @@ module Tournaments
       assert_equal [ 1, 2 ], held.map { |r| r.reload.round }
     end
 
+    # On a played_at tie the earlier-created result goes first, whatever its id: created_at is the
+    # backfill's second key, and the ids here run against it.
+    test "a tie on played_at is broken by created_at, and the version is the participation's" do
+      other_version = DeckVersion.create!(deck: @deck, effective_at: 1.day.ago, format: "standard",
+        standard_pool: standard_pools(:twm_por))
+      later_created = free(played_at: @noon, version: other_version)
+      earlier_created = free(played_at: @noon, version: other_version)
+      earlier_created.update_columns(created_at: later_created.created_at - 1.hour)
+      assert_operator later_created.id, :<, earlier_created.id
+
+      ResultAttacher.call(entry: @entry, result_ids: [ later_created.id, earlier_created.id ])
+
+      assert_equal [ 1, 2 ], [ earlier_created, later_created ].map { |r| r.reload.round }
+      assert_equal [ @entry.deck_version_id ] * 2, [ earlier_created, later_created ].map(&:deck_version_id)
+    end
+
     test "a result already on another participation stays there, at its round" do
       other_entry = @deck.user.tournament_entries.create!(tournament: tournaments(:two), deck: @deck,
         deck_version: deck_versions(:one))
@@ -50,8 +66,8 @@ module Tournaments
       @deck.deck_results.create!(result: "loss", played_at: @noon - 5.hours, tournament_entry: entry, round: round)
     end
 
-    def free(played_at:)
-      @deck.deck_results.create!(result: "win", played_at: played_at, deck_version: deck_versions(:one))
+    def free(played_at:, version: deck_versions(:one))
+      @deck.deck_results.create!(result: "win", played_at: played_at, deck_version: version)
     end
   end
 end

@@ -2129,6 +2129,22 @@ class DecksControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/Unknown/, section.to_html)
   end
 
+  # A bye has no opponent, so a selection of byes alone has no matchup to tabulate: no heading over
+  # an empty table, and the matchups page does not say "no results" about a logged bye.
+  test "a deck whose only results are byes shows no archetype table and no false 'no results'" do
+    @deck.deck_results.destroy_all
+    @deck.deck_results.create!(result: "bye", tournament_entry: tournament_entries(:one), round: 1)
+    @deck.update!(archetype: archetypes(:ogerpon))
+
+    get stats_deck_path(@deck)
+    assert_response :success
+    assert_select "h2", text: "By Archetype", count: 0
+
+    get matchups_decks_path
+    section = css_select(".matchup-archetype-section").find { |s| s.at_css("h2").text == archetypes(:ogerpon).name }
+    assert_equal "No games logged yet.", section.at_css(".matchup-no-results").text
+  end
+
   private
 
   # One win and one bye, both in round order at the fixture participation, and nothing else.

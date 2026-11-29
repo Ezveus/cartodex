@@ -204,8 +204,9 @@ export default class extends Controller {
       return false
     }
 
-    // Before close(), which resets the select: the modal outlives the save, and
-    // the option would otherwise go on offering the round just used.
+    // The modal outlives the save, and the option would otherwise go on offering
+    // the round just used. Found by the answer's participation, not by the
+    // select's value, so close() resetting the select cannot lose it.
     this.#recordNextRound(data)
     this.close()
     this.#updateStats(data.deck_stats)

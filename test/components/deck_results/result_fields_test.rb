@@ -25,6 +25,19 @@ class DeckResults::ResultFieldsTest < ActiveSupport::TestCase
     assert_nil page.at_css("input[name='deck_result[round]']")
   end
 
+  # The edit form of a result outside any participation, on a deck that has some: the select is
+  # offered, the round is not until one is picked.
+  test "with participations but none selected, the round is hidden" do
+    entry = tournament_entries(:one)
+    free = DeckResult.new(result: "win", match_format: "bo1")
+
+    page = render_fields(result: free, entries: [ entry ], next_rounds: {})
+
+    assert page.at_css("select[name='deck_result[tournament_entry_id]']")
+    assert page.at_css("[data-match-result-target~='roundGroup']").key?("hidden")
+    assert page.at_css("button[data-result='bye']").key?("hidden")
+  end
+
   test "a bye hides the format, the score and the opponent at first paint" do
     entry = tournament_entries(:one)
     bye = DeckResult.new(result: "bye", match_format: "bo1", tournament_entry: entry, round: 2)

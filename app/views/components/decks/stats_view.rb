@@ -61,11 +61,14 @@ module Decks
       end
     end
 
+    # On the breakdown, not on @results: a bye is a result with no opponent, so a selection of byes
+    # alone would head an empty table.
     def archetype_table
-      return if @results.empty?
+      breakdown = @deck.archetype_breakdown(@results)
+      return if breakdown.empty?
 
       h2 { "By Archetype" }
-      render Decks::ArchetypeBreakdownTable.new(breakdown: @deck.archetype_breakdown(@results))
+      render Decks::ArchetypeBreakdownTable.new(breakdown: breakdown)
     end
   end
 end
