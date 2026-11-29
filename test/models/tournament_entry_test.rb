@@ -111,7 +111,7 @@ class TournamentEntryTest < ActiveSupport::TestCase
   # the update succeeds and every attached result silently becomes invalid.
   test "refuses to change deck while matches are attached to the entry" do
     entry = tournament_entries(:one)
-    entry.deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: entry)
+    entry.deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: entry, round: 1)
     other_deck = Deck.create!(user: users(:one), name: "Other Deck", standard_pool: standard_pools(:twm_por))
 
     assert_not entry.update(deck: other_deck, deck_version: deck_version_for(other_deck))
@@ -257,7 +257,7 @@ class TournamentEntryTest < ActiveSupport::TestCase
 
   test "destroying an entry leaves its matches and its event alone" do
     entry = tournament_entries(:one)
-    result = entry.deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: entry)
+    result = entry.deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: entry, round: 1)
 
     assert_no_difference -> { Tournament.count } do
       assert_difference -> { DeckResult.count }, 0 do
@@ -266,6 +266,26 @@ class TournamentEntryTest < ActiveSupport::TestCase
     end
 
     assert_nil result.reload.tournament_entry_id
+  end
+
+  # A bye exists only inside its participation, so it goes with it; every other result stays on
+  # the deck as a plain result, its round cleared with the participation (the CHECK
+  # deck_results_round_within_participation refuses a round left behind).
+  test "destroying an entry deletes its byes and detaches its other results without a round" do
+    entry = tournament_entries(:one)
+    losses = (1..3).map do |round|
+      entry.deck.deck_results.create!(result: "loss", played_at: Time.current, tournament_entry: entry, round: round)
+    end
+    bye = entry.deck.deck_results.create!(result: "bye", played_at: Time.current, tournament_entry: entry, round: 4)
+
+    assert_difference -> { DeckResult.count }, -1 do
+      assert entry.destroy, entry.errors.full_messages.to_sentence
+    end
+
+    assert_not DeckResult.exists?(bye.id)
+    losses.each(&:reload)
+    assert_equal [ nil ], losses.map(&:tournament_entry_id).uniq
+    assert_equal [ nil ], losses.map(&:round).uniq
   end
 
   # Already true before this feature, and worth pinning now that a deck can have no owner:
@@ -310,7 +330,7 @@ class TournamentEntryTest < ActiveSupport::TestCase
   # Results inherit their participation's version, so moving the participation moves them.
   test "moving an entry to another version moves its results with it" do
     entry = tournament_entries(:one)
-    results = 2.times.map { entry.deck.deck_results.create!(result: "win", tournament_entry: entry) }
+    results = 2.times.map { |i| entry.deck.deck_results.create!(result: "win", tournament_entry: entry, round: i + 1) }
     v2 = Decks::VersionSnapshot.call(entry.deck)
 
     assert entry.update(deck_version: v2), entry.errors.full_messages.to_sentence
@@ -320,7 +340,7 @@ class TournamentEntryTest < ActiveSupport::TestCase
 
   test "an invalid entry update leaves its results on their version" do
     entry = tournament_entries(:one)
-    result = entry.deck.deck_results.create!(result: "win", tournament_entry: entry)
+    result = entry.deck.deck_results.create!(result: "win", tournament_entry: entry, round: 1)
     v2 = Decks::VersionSnapshot.call(entry.deck)
 
     assert_not entry.update(deck_version: v2, placement: 600)

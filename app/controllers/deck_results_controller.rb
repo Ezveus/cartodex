@@ -34,9 +34,13 @@ class DeckResultsController < ApplicationController
   # event and the profile — two N+1s without this. Reloaded here rather than preloaded in
   # set_deck because #index and #destroy render no picker and would pay for it too; one extra
   # primary-key SELECT is the same price DecksController pays to preload after authorize.
+  #
+  # deck_results rides along for the round each option offers (DeckResult.next_rounds), read in
+  # Ruby over the loaded rows: one statement whatever the number of participations.
   def preload_tournament_entries
     @deck = current_user.decks
-      .includes(tournament_entries: [ :tournament, :tournament_profile ]).find(@deck.id)
+      .includes(:deck_results, tournament_entries: [ :tournament, :tournament_profile ]).find(@deck.id)
+    @next_rounds = DeckResult.next_rounds(@deck.deck_results)
   end
 
   def set_result
@@ -54,6 +58,6 @@ class DeckResultsController < ApplicationController
   # takes its participation's version, whatever the select posted.
   def result_params
     params.require(:deck_result).permit(:result, :archetype_id, :notes, :played_at, :match_format, :score,
-      :tournament_entry_id, :deck_version_id)
+      :tournament_entry_id, :round, :deck_version_id)
   end
 end

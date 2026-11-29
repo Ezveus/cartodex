@@ -41,7 +41,7 @@ module Decks
         t.cell { counts["loss"].to_s }
         t.cell { counts["draw"].to_s }
         t.cell { counts["timeout"].to_s }
-        t.cell { win_rate(counts, results.size) }
+        t.cell { win_rate(counts, counts.values.sum) }
         t.cell { link_to(version.number == 1 ? "View" : "Changes", deck_version_path(@deck, version)) }
       end
     end
@@ -54,9 +54,9 @@ module Decks
       end
     end
 
-    # Wins over every result, the formula the overall figure below uses, so the row of the only
-    # version and the page's own win rate cannot disagree. A version nothing was played with gets
-    # a dash: "0%" would read as a record, and there is none.
+    # Wins over every game, the formula the overall figure below uses, so the row of the only
+    # version and the page's own win rate cannot disagree. A version nothing was played with — or
+    # only byes, which are no game — gets a dash: "0%" would read as a record, and there is none.
     def win_rate(counts, total)
       return "—" if total.zero?
 

@@ -78,24 +78,35 @@ module Tournaments
           h2 { "Results" }
 
           if @entry.deck_results.any?
-            render Ui::DataTable.new(columns: %w[Date Result Match Archetype Actions]) do |t|
-              @entry.deck_results.order(played_at: :desc).each do |result|
+            render Ui::DataTable.new(columns: %w[Round Date Result Match Archetype Actions]) do |t|
+              @entry.deck_results.in_round_order.each do |result|
                 t.row do
+                  t.cell { result.round.to_s }
                   t.cell { result.played_at&.strftime("%Y-%m-%d %H:%M") || "—" }
                   t.cell { render Ui::StatusBadge.new(status: result.result, label: result.result.capitalize) }
-                  t.cell { result.match_format.upcase }
+                  t.cell { result.bye? ? "—" : result.match_format.upcase }
                   t.cell { result.archetype&.name || "—" }
-                  t.cell do
-                    button_to "Detach", detach_result_tournament_entry_path(@tournament, @entry, deck_result_id: result.id),
-                      method: :delete, class: "btn btn-secondary btn-sm",
-                      form: { data: { turbo_confirm: "Detach this result from the tournament?" } }
-                  end
+                  t.cell { result_action(result) }
                 end
               end
             end
           else
             p { "No results linked yet." }
           end
+        end
+      end
+
+      # A bye only exists inside its participation, so the server refuses to detach one: the row
+      # offers what can be done with it instead.
+      def result_action(result)
+        if result.bye?
+          button_to "Delete", deck_deck_result_path(@entry.deck, result),
+            method: :delete, class: "btn btn-danger btn-sm",
+            form: { data: { turbo_confirm: "Delete this bye?" } }
+        else
+          button_to "Detach", detach_result_tournament_entry_path(@tournament, @entry, deck_result_id: result.id),
+            method: :delete, class: "btn btn-secondary btn-sm",
+            form: { data: { turbo_confirm: "Detach this result from the tournament?" } }
         end
       end
 

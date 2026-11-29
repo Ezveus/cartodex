@@ -152,8 +152,10 @@ class Deck < ApplicationRecord
     decided >= 5 && counts["win"].to_f / decided >= 0.6
   end
 
+  # Games only: a bye is not a game played (DeckResult::GAME_RESULTS), so it is never counted, and a
+  # total is the sum of these counts — never the size of the result list.
   def result_counts(results = deck_results)
-    counts = DeckResult::RESULTS.index_with(0)
+    counts = DeckResult::GAME_RESULTS.index_with(0)
     results.each { |r| counts[r.result] += 1 if counts.key?(r.result) }
     counts
   end
@@ -165,7 +167,8 @@ class Deck < ApplicationRecord
   def archetype_breakdown(results = deck_results)
     entries = {}
 
-    results.group_by(&:archetype).each do |archetype, group|
+    # A bye has no opponent, and would otherwise open an "Unknown" row of zeros.
+    results.reject(&:bye?).group_by(&:archetype).each do |archetype, group|
       counts = result_counts(group)
 
       if archetype.nil?

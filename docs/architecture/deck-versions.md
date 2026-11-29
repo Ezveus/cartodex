@@ -62,6 +62,25 @@ first Save — resending the frozen payload filed a "win" the reader had correct
 does not roll a transaction back, so a snapshot taken for a result that then fails validation
 would survive it. `Decks::ResultRecorder` exists for exactly that, inside `serialized_transaction`.
 
+**A tournament result needs a round, and a bye is not a game played** (#275, spec
+`docs/superpowers/specs/2026-11-29-result-round-bye-design.md`). A result attached to a
+participation carries `deck_results.round`, required, > 0 and unique per participation (validation
+for the message, partial UNIQUE index `index_deck_results_on_tournament_entry_id_and_round` for the
+guarantee); a result outside one has none, and the model clears it rather than refusing it, so
+detaching or clearing the edit form's tournament needs nothing else. The CHECK
+`deck_results_round_within_participation` holds both directions for writes that skip validation —
+which is why `TournamentEntry` lost `dependent: :nullify` (an `update_all` of the entry id alone)
+for `#release_results`, and why the bulk attach is `Tournaments::ResultAttacher`, numbering the
+attached results from the participation's highest round + 1 in played order (`played_at` NULL last,
+`created_at`, `id` — the migration's backfill order) inside `serialized_transaction`. **`bye`**
+(`DeckResult::BYE`, in `RESULTS` but not in `GAME_RESULTS`) exists only inside a participation
+(validation, plus the CHECK `deck_results_bye_within_participation`), drops any archetype or score
+it is given, and is counted by no statistic: `Deck#result_counts` is keyed on `GAME_RESULTS`, every
+total is the sum of those counts and never the size of the result list, `Deck#archetype_breakdown`
+skips it, and `Decks::VersionPeriods` dates a period from it without counting it as a match. A new
+reader of `result` uses `DeckResult.games` or `#bye?`; a new writer of `tournament_entry_id` writes
+`round` with it.
+
 ## Reconstructing the past
 
 "Add an earlier version" (`Decks::VersionImporter`) takes a pasted list, resolves printings through

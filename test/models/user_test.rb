@@ -254,6 +254,23 @@ class UserTest < ActiveSupport::TestCase
     assert_not TournamentProfile.exists?(profile.id)
   end
 
+  # The entries go first (see above), and each releases its results before its deck takes them:
+  # a participation holding a bye and rounded results must not make the account undeletable
+  # through the CHECKs on deck_results.
+  test "cancelling the account goes through a participation holding a bye and rounded results" do
+    user = User.create!(email: "bye-holder@example.com", password: "password123")
+    deck = Deck.create!(user: user, name: "Swiss Deck", standard_pool: standard_pools(:twm_por))
+    entry = user.tournament_entries.create!(tournament: tournaments(:one), deck: deck, deck_version: deck_version_for(deck))
+    (1..3).each { |round| deck.deck_results.create!(result: "loss", tournament_entry: entry, round: round) }
+    deck.deck_results.create!(result: "bye", tournament_entry: entry, round: 4)
+
+    assert user.destroy, user.errors.full_messages.to_sentence
+
+    assert_not User.exists?(user.id)
+    assert_not TournamentEntry.exists?(entry.id)
+    assert_equal 0, DeckResult.where(deck_id: deck.id).count
+  end
+
   # created_by is the only trace of who typed a standing, on a wiki-editable public sheet
   # anyone may correct — unlike :tournament_entries above, TournamentStanding#created_by is
   # optional, so this is :nullify, not :destroy, and it carries none of that association's

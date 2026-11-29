@@ -38,7 +38,8 @@ module Decks
         if group[:breakdown].any?
           render Decks::ArchetypeBreakdownTable.new(breakdown: group[:breakdown])
         else
-          p(class: "matchup-no-results") { "No results logged yet." }
+          # "games", not "results": a group holding only byes has results, and no game.
+          p(class: "matchup-no-results") { "No games logged yet." }
         end
       end
     end

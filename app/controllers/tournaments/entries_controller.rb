@@ -54,18 +54,23 @@ module Tournaments
 
     def attach_results
       authorize @entry, :attach_results?
-      ids = Array(params[:deck_result_ids]).map(&:to_i)
-      # update_all skips DeckResult#inherit_entry_version, so the version is written here too.
-      @entry.deck.deck_results.where(id: ids, tournament_entry_id: nil)
-        .update_all(tournament_entry_id: @entry.id, deck_version_id: @entry.deck_version_id)
+      Tournaments::ResultAttacher.call(entry: @entry, result_ids: params[:deck_result_ids])
 
       redirect_to tournament_entry_path(@tournament, @entry), notice: "Results attached."
     end
 
     def detach_result
       authorize @entry, :detach_result?
-      @entry.deck_results.find(params[:deck_result_id]).update!(tournament_entry_id: nil)
+      result = @entry.deck_results.find(params[:deck_result_id])
+      # A bye has no meaning outside its participation, and the model refuses one there; the page
+      # offers Delete on a bye's row instead. Checked here so the refusal is a sentence, not a 500.
+      if result.bye?
+        return redirect_to tournament_entry_path(@tournament, @entry),
+          alert: "A bye only exists within its participation: delete it instead."
+      end
 
+      # The model clears the round with the participation.
+      result.update!(tournament_entry_id: nil)
       redirect_to tournament_entry_path(@tournament, @entry), notice: "Result detached."
     end
 
