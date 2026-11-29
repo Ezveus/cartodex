@@ -61,12 +61,24 @@ module Tournaments
         wins = @swiss.safe_wins
         return "Every record: the paid places cover the whole field." if wins.zero?
 
+        "#{swiss_record(wins)} (#{pts(@swiss.safe_points)}), around #{placements}. #{below_line_text}"
+      end
+
+      def placements
         first, last = @swiss.safe_placements
-        below = wins - 1
-        share = (@swiss.paid_share_below * 100).round
-        "#{swiss_record(wins)} (#{pts(@swiss.safe_points)}), around #{first.ordinalize}–#{last.ordinalize}. " \
-          "#{@swiss.safe_points - 2}–#{pts(@swiss.safe_points - 1)} is borderline; " \
-          "#{swiss_record(below)} (#{pts(below * SwissProjection::WIN_POINTS)}) is paid for about #{share} % of its bracket."
+        first == last ? first.ordinalize : "#{first.ordinalize}–#{last.ordinalize}"
+      end
+
+      # Without a paid place left below the line, nothing under it is borderline and its bracket is
+      # not paid at all — saying "about 0 %" beside "borderline" contradicted itself.
+      def below_line_text
+        below = @swiss.safe_wins - 1
+        record = "#{swiss_record(below)} (#{pts(below * SwissProjection::WIN_POINTS)})"
+        return "Nothing below it is paid: #{record} ranks behind every place the line fills." unless @swiss.room_below_line?
+
+        percent = @swiss.paid_share_below * 100
+        share = percent < 1 ? "less than 1 %" : "about #{percent.round} %"
+        "#{@swiss.safe_points - 2}–#{pts(@swiss.safe_points - 1)} is borderline; #{record} is paid for #{share} of its bracket."
       end
 
       def record_text
@@ -83,15 +95,22 @@ module Tournaments
         remaining = @projection.remaining
         return "Swiss complete: #{pts(@projection.points)}, #{standing_word(@projection.points)}." if @projection.complete?
         return "Nothing: #{pts(@projection.points)} already reaches the line." if needed.zero?
-        unless @projection.reachable?
-          return "Out of reach: #{wins(needed)} needed, #{rounds(remaining)} left."
-        end
+        return out_of_reach_text(needed, remaining) unless @projection.reachable?
 
         text = "#{wins(needed)} in the #{rounds(remaining, remaining: true)}"
         alternative = @projection.draw_alternative
         return "#{text}." if alternative.nil?
 
-        "#{text} — or #{wins(needed - 1)} and 1 draw (#{pts(alternative)}, #{standing_word(alternative)})."
+        draws = needed == 1 ? "1 draw" : "#{wins(needed - 1)} and 1 draw"
+        "#{text} — or #{draws} (#{pts(alternative)}, #{standing_word(alternative)})."
+      end
+
+      # The line is out of reach, but a total below it may not be: winning every round left still
+      # makes 13 at Stuttgart's 0-2-1, which the first row calls borderline.
+      def out_of_reach_text(needed, remaining)
+        best = @projection.best_possible
+        "Out of reach: #{wins(needed)} needed, #{rounds(remaining)} left. " \
+          "Winning every one of them makes #{pts(best)}, #{standing_word(best)}."
       end
 
       def gap_text

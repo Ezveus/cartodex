@@ -26,10 +26,18 @@ module Tournaments
       def reachable? = wins_needed <= remaining
 
       # Printed beside the wins needed: at Stuttgart's 0-1, 4 wins and a draw make 13, borderline.
-      # Needs as many rounds as the wins it replaces, so it goes when the line is out of reach.
+      # Needs as many rounds as the wins it replaces, so it goes when the line is out of reach, and
+      # it goes when its total is out — a field whose line's bracket fills every paid place.
       def draw_alternative
-        swiss.draw_alternative(points) if !gap? && reachable?
+        return if gap? || !reachable?
+
+        total = swiss.draw_alternative(points)
+        total if total && swiss.standing(total) != :out
       end
+
+      # The most the remaining rounds can still make: every one of them won. What "out of reach"
+      # still leaves — at Stuttgart's 0-2-1, 13 points, borderline.
+      def best_possible = points + remaining * SwissProjection::WIN_POINTS
 
       # nil on a gap: the points of a forgotten round are unknown, so is the rest.
       def probability
@@ -55,6 +63,8 @@ module Tournaments
       return if rounds.nil? || depth.nil?
 
       swiss = SwissProjection.new(field: @entry.field_size, rounds:, paid_depth: depth)
+      # Unreachable from the official tables (an undefeated bracket is under one player for every
+      # field 4–226), and kept because every Result method below reads the line.
       return if swiss.safe_wins.nil?
 
       build(swiss)

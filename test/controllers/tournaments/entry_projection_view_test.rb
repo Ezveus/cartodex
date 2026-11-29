@@ -30,7 +30,8 @@ module Tournaments
       assert_select cell, text: "0-1-0 (0 pts), after round 1"
       assert_select cell, text: "5 wins in the 6 remaining rounds — or 4 wins and 1 draw (13 pts, borderline)."
       assert_select ".tournament-projection-chance", text: "10.9 %"
-      assert_select "input[name=win_rate][value='50']"
+      assert_select cell, text: /\A10\.9 % at a 50 % match win rate/
+      assert_select "input[name=win_rate][value='50'][min='1'][max='99'][step='1']"
     end
 
     test "the win rate is a GET parameter of the page" do
@@ -103,13 +104,19 @@ module Tournaments
       assert_equal without, with_projection
     end
 
+    # The process zone is UTC for this test: on a host already in Paris time, Date.today and
+    # Date.current agree and a regression to the former would pass unseen.
     test "the event's day is read in Paris: at 00:30 on the next day there, nothing" do
       entry = stuttgart_entry
       travel_to Time.utc(2026, 11, 29, 23, 30)
+      zone = ENV["TZ"]
+      ENV["TZ"] = "UTC"
 
       get tournament_entry_path(entry.tournament, entry)
 
       assert_select "#entry_projection", count: 0
+    ensure
+      ENV["TZ"] = zone
     end
 
     test "the projection sits between the participation's details and its results" do
@@ -143,7 +150,7 @@ module Tournaments
 
       get tournament_entry_path(entry.tournament, entry)
 
-      assert_select cell, text: "Out of reach: 5 wins needed, 4 rounds left."
+      assert_select cell, text: "Out of reach: 5 wins needed, 4 rounds left. Winning every one of them makes 12 pts, out."
       assert_select ".tournament-projection .form-hint", text: "1 result past round 7 is not a Swiss round and not counted."
       assert_select ".tournament-projection-chance", count: 0
 
@@ -151,6 +158,76 @@ module Tournaments
       get tournament_entry_path(entry.tournament, entry)
       assert_select cell, text: "4-3-0 (12 pts), after round 7"
       assert_select cell, text: "Swiss complete: 12 pts, out."
+    end
+
+    test "out of reach is not the end while a borderline total is still possible" do
+      entry = stuttgart_entry
+      result(entry, 1, "loss")
+      result(entry, 2, "loss")
+      result(entry, 3, "draw")
+
+      get tournament_entry_path(entry.tournament, entry)
+
+      assert_select cell, text: "Out of reach: 5 wins needed, 4 rounds left. Winning every one of them makes 13 pts, borderline."
+    end
+
+    test "a record already at the line needs nothing and is offered no chance" do
+      entry = stuttgart_entry
+      (1..5).each { |round| result(entry, round, "win") }
+
+      get tournament_entry_path(entry.tournament, entry)
+
+      assert_select cell, text: "Nothing: 15 pts already reaches the line."
+      assert_select ".tournament-projection-chance", count: 0
+      assert_select "input[name=win_rate]", count: 0
+    end
+
+    test "one win short reads in the singular, and its alternative is a single draw" do
+      entry = stuttgart_entry
+      (1..4).each { |round| result(entry, round, "win") }
+
+      get tournament_entry_path(entry.tournament, entry)
+
+      assert_select cell, text: "1 win in the 3 remaining rounds — or 1 draw (13 pts, borderline)."
+    end
+
+    test "several missing rounds are named together" do
+      entry = stuttgart_entry
+      result(entry, 1, "loss")
+      result(entry, 4, "win")
+
+      get tournament_entry_path(entry.tournament, entry)
+
+      assert_select cell, text: "Rounds 2 and 3 have no result: record them to see what remains."
+    end
+
+    test "before the first round: no round recorded yet, and the whole Swiss to play" do
+      entry = stuttgart_entry
+
+      get tournament_entry_path(entry.tournament, entry)
+
+      assert_select cell, text: "0-0-0 (0 pts), no round recorded yet"
+      assert_select cell, text: "5 wins in the 7 remaining rounds — or 4 wins and 1 draw (13 pts, borderline)."
+    end
+
+    test "a line whose bracket fills every paid place leaves nothing borderline below it" do
+      # League Challenge, 16 players: 5 rounds, paid to 8th; 3-2 fills 4th–8th exactly.
+      entry = entry_at(league_challenge, participant_count: 16)
+
+      get tournament_entry_path(entry.tournament, entry)
+
+      assert_select cell, text: "3-2 (9 pts), around 4th–8th. Nothing below it is paid: 2-3 (6 pts) ranks behind every place the line fills."
+      assert_select cell, text: "3 wins in the 5 remaining rounds."
+      assert_select cell, text: /borderline/, count: 0
+    end
+
+    test "a share under one per cent says so rather than rounding to 0 %" do
+      # League Challenge, 220 players: 8 rounds, paid to 32nd; 6-2 ends at 31.8.
+      entry = entry_at(league_challenge, participant_count: 220)
+
+      get tournament_entry_path(entry.tournament, entry)
+
+      assert_select cell, text: "6-2 (18 pts), around 9th–32nd. 16–17 pts is borderline; 5-3 (15 pts) is paid for less than 1 % of its bracket."
     end
 
     private

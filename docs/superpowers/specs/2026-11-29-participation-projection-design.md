@@ -48,10 +48,17 @@ field 121, 7 rounds, CP paid down to 32nd):
   `at_least(w) ≤ paid_depth` — 5 at Stuttgart (27.41 ≤ 32; 60.50 > 32). Safe points = `3 · w` = 15.
 - The safe bracket lands around `round(at_least(w + 1)) + 1` to `round(at_least(w))`: 9th–27th.
 - **Standing of a final points total P**: `in` when `P ≥ safe points`; `borderline` when it lies
-  strictly between the safe bracket and the one below (`3(w − 1) < P < 3w`, e.g. 4-2-1 = 13); `out`
-  otherwise. The bracket just below is paid only in part, and the page says by how much:
-  `(paid_depth − at_least(w)) / players_at(w − 1)`, clamped to [0, 1] — 13.9 % of 4-3 records at
-  Stuttgart. That is the issue's "5-2 in, 4-2-1 borderline, 4-3 almost always out".
+  strictly between the safe bracket and the one below (`3(w − 1) < P < 3w`, e.g. 4-2-1 = 13) **and**
+  a paid place is left below the line's bracket (`at_least(w) < paid_depth`); `out` otherwise. The
+  bracket just below is paid only in part, and the page says by how much:
+  `(paid_depth − at_least(w)) / players_at(w − 1)`, in [0, 1) by construction — 13.9 % of 4-3
+  records at Stuttgart, printed "about 14 %", and "less than 1 %" under one per cent (League
+  Challenge 220: 0.42 %). That is the issue's "5-2 in, 4-2-1 borderline, 4-3 almost always out".
+- **No room below the line.** On 8 of the official (tier, field) pairs the line's bracket fills the
+  paid places exactly (League Challenge 16: 3-2 is 4th–8th of 8 paid). A total under the line then
+  ranks behind every paid place, so nothing is borderline and the page says "Nothing below it is
+  paid" instead of "about 0 %" beside a borderline band (found by the truthfulness review).
+- A placement range whose two ends coincide prints once ("around 2nd", League Challenge 4).
 
 ### What remains
 
@@ -67,10 +74,14 @@ field 121, 7 rounds, CP paid down to 32nd):
 - **Wins needed** = `ceil((safe points − points) / 3)` over the `R − rounds played` remaining rounds:
   at 0-1, 5 wins in 6. When it is at least one, the draw alternative is printed beside it — one win
   fewer and one draw, with the total and its standing — only when that total is `in` or
-  `borderline`: at 0-1, "or 4 wins and 1 draw: 13 pts, borderline".
+  `borderline`: at 0-1, "or 4 wins and 1 draw: 13 pts, borderline". That total is always the line
+  or one of the two totals just below it, so it is left out only where nothing below the line is
+  paid; one win short reads "or 1 draw".
 - At 0 wins needed the record already reaches the line; above the remaining rounds it no longer can
-  by this model, and the page says "out of reach" with no chance row (it would read 0 %). The
-  chance row is likewise absent on a gap and once the Swiss is complete.
+  by this model, and the page says "out of reach" with no chance row (it would read 0 %) — but it
+  also says what winning every remaining round still makes and where that stands, because a
+  borderline total may still be possible (Stuttgart 0-2-1: 13 pts, borderline; found by the
+  truthfulness review). The chance row is likewise absent on a gap and once the Swiss is complete.
 - With every Swiss round recorded the page prints the final Swiss record and its standing, until the
   placement is recorded or the day ends.
 

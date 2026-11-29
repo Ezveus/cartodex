@@ -1,4 +1,5 @@
 require "test_helper"
+require "open3"
 
 # Tournaments::SwissProjection carries all of the arithmetic of #274, and is checked the way
 # Decks::Odds::Deal is: in exact Rational arithmetic, against enumeration rather than against
@@ -54,6 +55,49 @@ module Tournaments
 
       assert_equal Rational(9, 2), swiss.at_least(4)
       assert_equal [ 2, 5 ], swiss.safe_placements
+    end
+
+    test "a half on the line's upper boundary rounds up too: League Challenge 4 reads 2nd" do
+      # 4 players, 3 rounds, paid to 2nd: 3-0 is half a player, so 2-1 starts at 2nd, not 1st.
+      swiss = SwissProjection.new(field: 4, rounds: 3, paid_depth: 2)
+
+      assert_equal Rational(1, 2), swiss.at_least(3)
+      assert_equal [ 2, 2 ], swiss.safe_placements
+    end
+
+    test "a line whose bracket fills the paid places exactly leaves no share and nothing borderline below it" do
+      # League Challenge 16: 5 rounds, paid to 8th, and at least 3 wins is exactly 8 players.
+      swiss = SwissProjection.new(field: 16, rounds: 5, paid_depth: 8)
+
+      assert_equal 3, swiss.safe_wins
+      assert_equal 0, swiss.paid_share_below
+      assert_not swiss.room_below_line?
+      assert_equal :in, swiss.standing(9)
+      assert_equal :out, swiss.standing(8)
+      assert_equal :out, swiss.standing(7)
+      assert stuttgart.room_below_line?
+    end
+
+    test "the share below the line stays in [0, 1) on every official field, without a clamp" do
+      { 3..8 => 3, 9..12 => 4, 13..32 => 5, 33..64 => 6, 65..128 => 7, 129..226 => 8 }.each do |fields, rounds|
+        fields.each do |field|
+          (1...field).each do |depth|
+            share = SwissProjection.new(field: field, rounds: rounds, paid_depth: depth).paid_share_below
+            next if share.nil?
+
+            assert share >= 0 && share < 1, "field #{field}, depth #{depth}: #{share}"
+          end
+        end
+      end
+    end
+
+    test "no line at all — a paid depth under the undefeated bracket — is out for every total" do
+      swiss = SwissProjection.new(field: 8, rounds: 3, paid_depth: 0)
+
+      assert_nil swiss.safe_wins
+      assert_nil swiss.safe_points
+      assert_nil swiss.safe_placements
+      assert_equal :out, swiss.standing(9)
     end
 
     test "every record is paid when the paid places cover the field" do
@@ -149,12 +193,22 @@ module Tournaments
       assert_kind_of Rational, SwissProjection.probability(wins_needed: 7, remaining: 6, win_rate: Rational(1, 2))
     end
 
-    test "the arithmetic never touches Active Record" do
-      source = File.read(Rails.root.join("app/services/tournaments/swiss_projection.rb"))
+    # Loaded alone in a bare Ruby — no Rails, no Active Record, no model — and every public method
+    # called: a reference to any constant of the app, Deck or Card included, is a NameError there.
+    test "the arithmetic runs in a Ruby that has no Rails, no Active Record and no model loaded" do
+      script = <<~RUBY
+        require #{Rails.root.join("app/services/tournaments/swiss_projection.rb").to_s.inspect}
+        abort "Rails loaded" if defined?(Rails) || defined?(ActiveRecord)
+        s = Tournaments::SwissProjection.new(field: 121, rounds: 7, paid_depth: 32)
+        values = [ s.players_at(5), s.at_least(5), s.safe_wins, s.safe_points, s.safe_placements, s.paid_share_below,
+                   s.room_below_line?, s.wins_needed(0), s.draw_alternative(0), s.standing(13),
+                   Tournaments::SwissProjection.probability(wins_needed: 5, remaining: 6, win_rate: Rational(1, 2)) ]
+        print values.inspect
+      RUBY
+      output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-e", script)
 
-      %w[ActiveRecord ApplicationRecord ApplicationService DeckResult TournamentEntry Tournament.].each do |name|
-        assert_not_includes source, name
-      end
+      assert status.success?, output
+      assert_equal "[(2541/128), (3509/128), 5, 15, [9, 27], (587/4235), true, 5, 13, :borderline, (7/64)]", output
     end
 
     private

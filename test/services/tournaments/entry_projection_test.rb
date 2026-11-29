@@ -247,6 +247,36 @@ module Tournaments
       assert_equal Rational(729, 3125), probability
     end
 
+    test "the draw alternative goes when its total is out: League Challenge 16 has nothing below the line" do
+      entry = entry_at(league_challenge, participant_count: 16)
+
+      projection = project(entry)
+
+      assert_equal 3, projection.wins_needed
+      assert_nil projection.draw_alternative
+    end
+
+    test "the best possible total is every remaining round won" do
+      entry = stuttgart_entry
+      result(entry, 1, "loss")
+      result(entry, 2, "loss")
+      result(entry, 3, "draw")
+
+      projection = project(entry)
+
+      assert_not projection.reachable?
+      assert_equal 13, projection.best_possible
+    end
+
+    test "nothing when no line exists, though no official field produces one" do
+      entry = stuttgart_entry.reload
+
+      assert EntryProjection.call(entry: entry, tournament: entry.tournament, today: EVENT_DAY, win_rate: nil)
+      entry.define_singleton_method(:paid_depth) { 0 }
+
+      assert_nil EntryProjection.call(entry: entry, tournament: entry.tournament, today: EVENT_DAY, win_rate: nil)
+    end
+
     private
 
     def project(entry, today: EVENT_DAY, win_rate: nil)

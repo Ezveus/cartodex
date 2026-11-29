@@ -71,13 +71,21 @@ module Tournaments
       [ at_least(safe_wins + 1).round + 1, at_least(safe_wins).round ]
     end
 
-    # The share of the bracket just below the line that is still paid, in [0, 1] — 4-3 at
-    # Stuttgart, of which the 32 paid places reach only the first few. nil when the line is 0 wins.
+    # The share of the bracket just below the line that is still paid — 4-3 at Stuttgart, of which
+    # the 32 paid places reach only the first few. In [0, 1) by construction, no clamp needed: the
+    # line's own bracket ends at or above the paid depth, and the one below it ends past it. 0 when
+    # the line's bracket fills the paid places exactly. nil when the line is 0 wins.
     def paid_share_below
       return if safe_wins.nil? || safe_wins.zero?
 
-      below = players_at(safe_wins - 1)
-      ((paid_depth - at_least(safe_wins)) / below).clamp(0, 1)
+      (paid_depth - at_least(safe_wins)) / players_at(safe_wins - 1)
+    end
+
+    # Whether any paid place is left below the line's bracket. Without one, a total under the line
+    # ranks behind a bracket that already fills the paid places, and nothing below the line is
+    # borderline — 8 of the official (tier, field) pairs, League Challenge 16 among them.
+    def room_below_line?
+      !safe_wins.nil? && safe_wins.positive? && at_least(safe_wins) < paid_depth
     end
 
     # Wins still needed, from `points`, to reach the line; 0 once it is reached.
@@ -86,9 +94,9 @@ module Tournaments
       missing.positive? ? (missing + WIN_POINTS - 1) / WIN_POINTS : 0
     end
 
-    # One win fewer than #wins_needed and one draw: the total it reaches. Always the line itself or
-    # one of the two totals just below it (borderline), whatever the points so far — 13 at
-    # Stuttgart's 0-1. nil when no win is needed.
+    # One win fewer than #wins_needed and one draw: the total it reaches — the line itself or one of
+    # the two totals just below it, whatever the points so far (13 at Stuttgart's 0-1). nil when no
+    # win is needed. Its standing is #standing's to say: borderline only with room below the line.
     def draw_alternative(points)
       needed = wins_needed(points)
       return if needed.zero?
@@ -97,11 +105,12 @@ module Tournaments
     end
 
     # A final Swiss total, read against the line: at or above it `:in`; strictly between it and the
-    # bracket below `:borderline` (4-2-1 at Stuttgart); otherwise `:out`.
+    # bracket below `:borderline` (4-2-1 at Stuttgart) while a paid place is left below the line;
+    # otherwise `:out`. No line at all (safe_wins nil) is `:out` for every total.
     def standing(points)
       return :out if safe_points.nil?
       return :in if points >= safe_points
-      return :borderline if points > safe_points - WIN_POINTS
+      return :borderline if points > safe_points - WIN_POINTS && room_below_line?
 
       :out
     end
