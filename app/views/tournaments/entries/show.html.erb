@@ -1,3 +1,4 @@
 <%# app/views/tournaments/entries/show.html.erb %>
 <%= render Tournaments::Entries::ShowView.new(tournament: @tournament, entry: @entry,
-                                             unassigned_results: @unassigned_results) %>
+                                             unassigned_results: @unassigned_results,
+                                             projection: @projection) %>

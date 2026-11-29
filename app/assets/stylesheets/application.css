@@ -4895,3 +4895,10 @@ select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
 
 .card-allocation-deck a { min-width: 0; overflow-wrap: anywhere; }
 .card-allocation-deck-count { flex-shrink: 0; color: var(--ink-500); }
+
+/* The participation's projection (#274): its own block between the entry's facts and its results,
+   and the win-rate form on one line that wraps at phone width. */
+.tournament-projection { margin-top: 1.5rem; }
+.tournament-projection-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.tournament-projection-form .form-label { margin-bottom: 0; }
+.tournament-projection-form .form-input { width: 6rem; padding: 0.4rem 0.5rem; }
