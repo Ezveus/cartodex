@@ -138,10 +138,15 @@ module Tournaments
       assert project(entry_at(league_challenge, participant_count: 226))
     end
 
+    # The 2025 season (ending 2025-08-31) has no sourced grid: #273 sourced 2026 and 2027 only.
+    # The same event a day later is in the 2026 season and does project, which is what keeps
+    # this test about the missing grid rather than about the date.
     test "nothing for a season with no sourced grid, which gives no paid depth" do
-      entry = entry_at(league_challenge(date: Date.new(2026, 8, 31)), participant_count: 121)
+      entry = entry_at(league_challenge(date: Date.new(2025, 8, 31)), participant_count: 121)
+      assert_nil project(entry, today: Date.new(2025, 8, 31))
 
-      assert_nil project(entry, today: Date.new(2026, 8, 31))
+      sourced = entry_at(league_challenge(date: Date.new(2025, 9, 1)), participant_count: 121)
+      assert project(sourced, today: Date.new(2025, 9, 1))
     end
 
     test "the win rate: blank is 50, a whole percentage 1..99 is taken, anything else is 50 with a sentence" do
