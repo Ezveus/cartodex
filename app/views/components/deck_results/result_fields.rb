@@ -86,7 +86,7 @@ module DeckResults
 
       render Ui::FormGroup.new(label: "Round", field_name: "deck_result_round", hidden: !entry_selected?,
         data: { match_result_target: "roundGroup" }) do
-        input(type: "number", id: "deck_result_round", name: "deck_result[round]", min: 1, step: 1,
+        input(type: "number", id: "deck_result_round", name: "deck_result[round]", min: 1, max: DeckResult::MAX_ROUND, step: 1,
           value: @result&.round, class: "form-input", data: { match_result_target: "roundInput" })
       end
     end

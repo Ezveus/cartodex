@@ -115,6 +115,18 @@ class DeckResultTest < ActiveSupport::TestCase
     assert_includes taken.errors[:round], "has already been taken"
   end
 
+  # A round past the column's 64 bits used to reach the uniqueness query and raise RangeError — an
+  # unrescued 500 on the edit form and the API. No event comes near MAX_ROUND.
+  test "a round beyond MAX_ROUND is refused with a message, not raised" do
+    entry = tournament_entries(:one)
+
+    [ DeckResult::MAX_ROUND + 1, "99999999999999999999" ].each do |round|
+      result = @deck.deck_results.new(result: "win", tournament_entry: entry, round: round)
+      assert_not result.valid?
+      assert_includes result.errors[:round], "must be less than or equal to #{DeckResult::MAX_ROUND}"
+    end
+  end
+
   # Unique per participation, not per deck: two events played with one deck both have a round 1.
   test "another participation of the same deck may use the same round" do
     @deck.deck_results.create!(result: "win", tournament_entry: tournament_entries(:one), round: 1)

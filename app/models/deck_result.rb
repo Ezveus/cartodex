@@ -15,6 +15,9 @@ class DeckResult < ApplicationRecord
   # played, so it carries no opponent, no score and no format, and is in no statistic.
   BYE           = "bye".freeze
   RESULTS       = (GAME_RESULTS + [ BYE ]).freeze
+  # Far above any event — a Worlds' Swiss plus its top cut is under 20 — and far below the column's
+  # 64 bits, which a pasted number would otherwise overflow into an unrescued RangeError.
+  MAX_ROUND     = 99
   MATCH_FORMATS = %w[bo1 bo3].freeze
   GAME_OUTCOMES = %w[W L T D].freeze # per-game: win / loss / timeout / draw
 
@@ -36,8 +39,10 @@ class DeckResult < ApplicationRecord
   # errors. Only on a participation of this deck: another deck's is refused by
   # entry_belongs_to_same_deck, and a round error beside it would only distract from it.
   validates :round, presence: true, if: :own_entry?
-  validates :round, numericality: { only_integer: true, greater_than: 0 },
-    uniqueness: { scope: :tournament_entry_id }, allow_nil: true, if: :own_entry?
+  validates :round, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: MAX_ROUND },
+    allow_nil: true, if: :own_entry?
+  # Only on a round the column can hold: past 64 bits the uniqueness query itself raises RangeError.
+  validates :round, uniqueness: { scope: :tournament_entry_id }, if: -> { own_entry? && round_in_range? }
   validate :bye_within_participation
   validates :match_format, presence: true, inclusion: { in: MATCH_FORMATS }
   validates :score, format: { with: /\A[WLTD]{1,3}\z/ }, allow_blank: true
@@ -67,6 +72,8 @@ class DeckResult < ApplicationRecord
   end
 
   def bye? = result == BYE
+
+  def round_in_range? = round.is_a?(Integer) && round.between?(1, MAX_ROUND)
 
   private
 

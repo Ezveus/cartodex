@@ -2,7 +2,10 @@ module Tournaments
   # Attaches some of a deck's free results to one of its participations, numbering their rounds:
   # they take the participation's next free rounds (its highest + 1 onwards, DeckResult.next_rounds'
   # rule) in the order they were played — played_at with a NULL last, then created_at, then id, the
-  # order AddRoundToDeckResults#backfill numbered the existing ones in.
+  # order AddRoundToDeckResults#backfill numbered the existing ones in. That order holds within one
+  # attach only: a result attached later goes after the highest round even if it was played before
+  # the others (a detached-then-reattached match moves to the end). The owner chose "next free
+  # rounds" over renumbering the participation; the edit form corrects a round.
   #
   # Writes without callbacks, as the update_all it replaced did, so the version is written here
   # too (DeckResult#inherit_entry_version does not run). Serialized: two attaches to one

@@ -39,7 +39,9 @@ On a copy of the development database taken 2026-11-29 (SQLite 3.54.0, so window
   behind) and `Tournaments::EntriesController#attach_results`'s `update_all`. Both are rewritten
   (below); the constraint is what makes a third one fail loudly instead of leaving a round on a
   result outside any tournament, which #274 would then count.
-- One match is one round whatever its `match_format`.
+- One match is one round whatever its `match_format`. A round is at most `DeckResult::MAX_ROUND`
+  (99): past the column's 64 bits a pasted number raised `RangeError` out of the uniqueness query, an
+  unrescued 500 on the edit form and the API (found by the adversarial review).
 - **Backfill** in the migration: each participation's results numbered 1..n by
   `ROW_NUMBER() OVER (PARTITION BY tournament_entry_id ORDER BY played_at IS NULL, played_at,
   created_at, id)`. Results without a participation stay NULL. The backfill is a public method of
@@ -148,3 +150,10 @@ The Swiss projection itself (#274). Showing byes as a figure on the stats pages.
    detaching deletes it.
 5. **Byes are shown in no statistics page**, not even as a separate "byes" figure.
 6. **Two `CHECK` constraints** beyond the index the ticket asked for.
+7. **A result attached later goes after the highest round**, even when it was played before the
+   rounds already recorded (the owner's "next free rounds" rule, applied literally). Found by the
+   reviews: detaching round 2 of 1-2-3 and re-attaching it makes it round 4, and the entry page
+   lists it after round 3. The alternative is to renumber the whole participation in played order
+   on every attach — which silently moves rounds a member typed by hand. On Stuttgart (three losses
+   logged live in rounds 1-3, a bye logged live in round 4) nothing is attached in bulk, so both
+   rules give the same rounds.

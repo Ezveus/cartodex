@@ -41,6 +41,18 @@ module Tournaments
       assert_equal [ @entry.deck_version_id ] * 2, [ earlier_created, later_created ].map(&:deck_version_id)
     end
 
+    # The highest round, not the number of results: with rounds 1 and 3 held, a count would hand
+    # out 3 again and the UNIQUE index would refuse it.
+    test "attaching after a gap continues from the highest round" do
+      attached(@entry, 1)
+      attached(@entry, 3)
+      result = free(played_at: @noon)
+
+      ResultAttacher.call(entry: @entry, result_ids: [ result.id ])
+
+      assert_equal 4, result.reload.round
+    end
+
     test "a result already on another participation stays there, at its round" do
       other_entry = @deck.user.tournament_entries.create!(tournament: tournaments(:two), deck: @deck,
         deck_version: deck_versions(:one))
