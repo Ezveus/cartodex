@@ -167,7 +167,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
     t.index ["tournament_entry_id", "round"], name: "index_deck_results_on_tournament_entry_id_and_round", unique: true, where: "tournament_entry_id IS NOT NULL AND round IS NOT NULL"
     t.index ["tournament_entry_id"], name: "index_deck_results_on_tournament_entry_id"
     t.check_constraint "result <> 'bye' OR tournament_entry_id IS NOT NULL", name: "deck_results_bye_within_participation"
-    t.check_constraint "(tournament_entry_id IS NULL AND round IS NULL) OR (tournament_entry_id IS NOT NULL AND round > 0)", name: "deck_results_round_within_participation"
+    t.check_constraint "(tournament_entry_id IS NULL AND round IS NULL) OR (tournament_entry_id IS NOT NULL AND round IS NOT NULL AND round > 0)", name: "deck_results_round_within_participation"
   end
 
   create_table "deck_version_cards", force: :cascade do |t|

@@ -20,7 +20,7 @@ class AddRoundToDeckResults < ActiveRecord::Migration[8.1]
     add_index :deck_results, [ :tournament_entry_id, :round ], unique: true,
       where: "tournament_entry_id IS NOT NULL AND round IS NOT NULL",
       name: "index_deck_results_on_tournament_entry_id_and_round"
-    add_check_constraint :deck_results, "(tournament_entry_id IS NULL AND round IS NULL) OR (tournament_entry_id IS NOT NULL AND round > 0)",
+    add_check_constraint :deck_results, "(tournament_entry_id IS NULL AND round IS NULL) OR (tournament_entry_id IS NOT NULL AND round IS NOT NULL AND round > 0)",
       name: "deck_results_round_within_participation"
     add_check_constraint :deck_results, "result <> 'bye' OR tournament_entry_id IS NOT NULL",
       name: "deck_results_bye_within_participation"

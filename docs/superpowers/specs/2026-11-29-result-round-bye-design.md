@@ -31,8 +31,10 @@ On a copy of the development database taken 2026-11-29 (SQLite 3.54.0, so window
   (partial for the reason every partial index in this schema is: SQLite treats NULLs as distinct).
 - **A `CHECK` constraint backs the rule for writes that skip validation**:
   `deck_results_round_within_participation` = `(tournament_entry_id IS NULL AND round IS NULL) OR
-  (tournament_entry_id IS NOT NULL AND round > 0)` — both directions, so a tournament result with no
-  round is refused too; the backfill runs before it is added. Two existing writers skip callbacks: `TournamentEntry has_many :deck_results,
+  (tournament_entry_id IS NOT NULL AND round IS NOT NULL AND round > 0)` — both directions, so a
+  tournament result with no round is refused too; the backfill runs before it is added. The
+  `round IS NOT NULL` is not redundant: without it, a NULL round makes the second branch NULL, and
+  SQLite accepts a CHECK that evaluates to NULL (caught by the server lane's test). Two existing writers skip callbacks: `TournamentEntry has_many :deck_results,
   dependent: :nullify` (an `update_all` of `tournament_entry_id` alone, which would leave a round
   behind) and `Tournaments::EntriesController#attach_results`'s `update_all`. Both are rewritten
   (below); the constraint is what makes a third one fail loudly instead of leaving a round on a

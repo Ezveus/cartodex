@@ -10,8 +10,8 @@ Spec: `docs/superpowers/specs/2026-11-29-result-round-bye-design.md`.
   `index_deck_results_on_tournament_entry_id_and_round` on `[:tournament_entry_id, :round]`
   `where: "tournament_entry_id IS NOT NULL AND round IS NOT NULL"`; check constraints
   `deck_results_round_within_participation` (`(tournament_entry_id IS NULL AND round IS NULL) OR
-  (tournament_entry_id IS NOT NULL AND round > 0)`) and `deck_results_bye_within_participation` (`result <> 'bye' OR tournament_entry_id
-  IS NOT NULL`). Order in `change`: column, backfill (`up` only), index, constraints.
+  (tournament_entry_id IS NOT NULL AND round IS NOT NULL AND round > 0)`) and
+  `deck_results_bye_within_participation` (`result <> 'bye' OR tournament_entry_id IS NOT NULL`). Order in `change`: column, backfill (`up` only), index, constraints.
 - `DeckResult::GAME_RESULTS = %w[win loss draw timeout]`, `DeckResult::RESULTS = GAME_RESULTS +
   %w[bye]` (frozen), `DeckResult::BYE = "bye"`.
 - `DeckResult.games` scope (`where.not(result: BYE)`), `DeckResult.in_round_order` (`order(:round,
