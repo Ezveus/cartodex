@@ -105,7 +105,7 @@ module Tournaments
       # the selected one across on change — it computes nothing. The input is hidden, never
       # removed, so a stored fallback survives switching profiles back and forth.
       def participant_fields(form)
-        resolved = @tournament.division_field_for(@entry.tournament_profile)
+        resolved = @tournament.division_field_for(selected_profile)
 
         div(data: { controller: "entry-field" }) do
           render Ui::FormGroup.new do
@@ -137,6 +137,13 @@ module Tournaments
         end
       end
 
+      # The selected profile, looked up among the reader's own. A refused submission re-renders
+      # with whatever id was posted, a stranger's included (the model refuses it, but only after
+      # the fact) — reading @entry.tournament_profile here printed that profile's age division.
+      def selected_profile
+        @tournament_profiles.find { |profile| profile.id == @entry.tournament_profile_id }
+      end
+
       def summary_for(field)
         FieldSummary.new(tournament: @tournament, field: field).sentence
       end
@@ -152,10 +159,19 @@ module Tournaments
       def cp_hint
         return "No sourced CP table for this event's season and tier — enter it by hand." if @tournament.cp_grid.nil?
 
-        suggested = @entry.suggested_championship_points
+        # Computed from the participation as saved: the profile select and the placement input move
+        # live and this sentence does not, so it says which state it describes — and it is offered
+        # only while the record *is* the saved state. A refused submission carries the posted
+        # values, a stranger's profile id possibly among them.
+        suggested = @entry.changed? ? nil : @entry.suggested_championship_points
         return "Reference CP depends on placement and division field — you can always override it." if suggested.nil?
 
-        "Reference CP for a #{@entry.placement.ordinalize} place: #{suggested} (indicative, editable)."
+        "Reference CP as saved (#{@entry.placement.ordinalize} place#{saved_profile_clause}): #{suggested} (indicative, editable)."
+      end
+
+      def saved_profile_clause
+        profile = @entry.tournament_profile
+        profile ? ", #{profile.player_name}" : ""
       end
     end
   end

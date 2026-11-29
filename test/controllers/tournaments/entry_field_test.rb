@@ -98,6 +98,48 @@ module Tournaments
       assert_equal 512, @entry.reload.participant_count
     end
 
+    # The select and the placement move live and the CP hint does not, so it names the saved
+    # state it was computed from rather than reading as the answer for whatever is on screen.
+    test "the form's reference CP names the saved placement and profile it describes" do
+      entry = entry_at(league_challenge(masters_participant_count: 121, senior_participant_count: 8),
+                       profile: tournament_profiles(:misty), participant_count: nil, placement: 4)
+
+      get edit_tournament_entry_path(entry.tournament, entry)
+
+      assert_select ".form-hint", text: "Reference CP as saved (4th place, Misty): 10 (indicative, editable)."
+    end
+
+    test "the form says when the event's season and tier have no sourced CP table" do
+      get edit_tournament_entry_path(@tournament, @entry) # a Regional
+
+      assert_select ".form-hint", text: "No sourced CP table for this event's season and tier — enter it by hand."
+    end
+
+    test "the count input's hint words the stored count's structure" do
+      entry = entry_at(league_challenge, profile: nil, participant_count: 40, placement: nil)
+
+      get edit_tournament_entry_path(entry.tournament, entry)
+
+      assert_select "[data-entry-field-target=input] .form-hint", text: "6 Swiss rounds, no top cut. CP paid down to 16th."
+    end
+
+    # A refused update re-renders with the posted profile id, a stranger's included. Neither the
+    # field sentence nor the CP hint may describe that profile.
+    test "a refused update with another member's profile reveals nothing about it" do
+      stranger = TournamentProfile.create!(user: users(:two), player_name: "Stranger", player_id: "9000042",
+                                           date_of_birth: Date.new(2016, 1, 1))
+      entry = entry_at(league_challenge(junior_participant_count: 6, senior_participant_count: 8),
+                       profile: tournament_profiles(:misty), participant_count: nil, placement: 4)
+
+      patch tournament_entry_path(entry.tournament, entry), params: { tournament_entry: { tournament_profile_id: stranger.id } }
+
+      assert_response :unprocessable_entity
+      assert_not_includes response.body, "Junior field 6"
+      assert_not_includes response.body, "Stranger"
+      assert_select "[data-entry-field-target=input]:not([hidden])"
+      assert_select ".form-hint", text: /Reference CP as saved/, count: 0
+    end
+
     private
 
     def league_challenge(date: Date.new(2026, 11, 29), **counts)

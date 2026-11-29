@@ -16,7 +16,7 @@ export default class extends Controller {
     const option = this.profileTarget.selectedOptions[0]
     const summary = option?.dataset.fieldSummary
 
-    if (summary) this.summaryTarget.textContent = summary
+    this.summaryTarget.textContent = summary ?? ""
     this.resolvedTarget.hidden = !summary
     this.inputTarget.hidden = Boolean(summary)
   }

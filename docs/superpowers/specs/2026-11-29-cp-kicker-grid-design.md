@@ -73,15 +73,22 @@ attribute on `change` and on `connect`, and toggles the two — it computes noth
 3. The placement refusal names the resolved number and, when it came from the event, the division
    ("can't be greater than the Masters field size recorded on the event (121)"), because the input
    it would otherwise point at is hidden.
-4. The form's CP and structure hints for the fallback input are computed from the saved entry, as
-   before; they are not recomputed on typing. The per-option sentence carries the structure for
-   resolved profiles.
+4. The form's CP hint is computed from the saved entry and says so ("Reference CP as saved (4th
+   place, Misty): 10"), because the profile select and the placement input move live and it does
+   not; while the entry carries unsaved changes (a refused submission) it falls back to a generic
+   sentence. The fallback input's hint words the stored count's structure. The per-option sentence
+   carries the structure for resolved profiles.
+6. The form resolves the selected profile among the reader's own profiles only, so a refused
+   submission posting another member's profile id reveals nothing about that profile.
 5. A League Cup keeps a top cut from `TOP_CUT_BANDS` on its division field (the ticket keeps the
    bands for every tier but League Challenge).
 
 ## Owner may reverse
 
 - **Placement validation follows the event.** Lowering an event's division size below a recorded
-  placement makes that entry unsavable until the placement is corrected — the rule
-  `TournamentStanding` already has. Alternative: validate against the stored count only (Stuttgart:
-  a 130th Masters placement would save against 135 and display "/ 121").
+  placement makes that entry unsavable (deck, CP, anything) until the placement is corrected or the
+  profile dropped — the rule `TournamentStanding` already has. The event's sizes are edited by its
+  creator or an admin, who may be another member than the entry's owner. Alternatives: validate
+  against the stored count only (Stuttgart: a 130th Masters placement would save against 135 and
+  display "/ 121"); or skip the check when the event's number changed after the entry was saved
+  (needs a timestamp neither table carries).

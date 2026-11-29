@@ -41,6 +41,7 @@ test("follows the profile select: the server's sentence for a resolving option, 
   expect(summary.textContent).toBe("Senior field 8 (from the event) → 3 Swiss rounds, no top cut. CP paid down to 4th.")
 
   choose(select, "3")
+  expect(summary.textContent).toBe("")
   expect(resolved.hidden).toBe(true)
   expect(input.hidden).toBe(false)
 
