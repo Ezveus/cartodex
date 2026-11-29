@@ -105,12 +105,13 @@ module Tournaments
     end
 
     # The process zone is UTC for this test: on a host already in Paris time, Date.today and
-    # Date.current agree and a regression to the former would pass unseen.
+    # Date.current agree and a regression to the former would pass unseen (it did, on a CET host).
     test "the event's day is read in Paris: at 00:30 on the next day there, nothing" do
       entry = stuttgart_entry
-      travel_to Time.utc(2026, 11, 29, 23, 30)
+      # Before travel_to, which computes the Date.today it stubs from the process zone.
       zone = ENV["TZ"]
       ENV["TZ"] = "UTC"
+      travel_to Time.utc(2026, 11, 29, 23, 30)
 
       get tournament_entry_path(entry.tournament, entry)
 
