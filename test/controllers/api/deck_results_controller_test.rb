@@ -130,7 +130,73 @@ class Api::DeckResultsControllerTest < ActionDispatch::IntegrationTest
     assert_equal v1, @deck.deck_results.last.deck_version
   end
 
+  # --- rounds and byes ----------------------------------------------------------------------
+
+  test "a result in round 1 answers its round, its participation and next_round 2" do
+    entry = participation
+
+    post deck_results_path, params: { deck_result: { result: "win", tournament_entry_id: entry.id, round: 1 } }, as: :json
+
+    assert_response :created
+    json = JSON.parse(response.body)
+    assert_equal 1, json["round"]
+    assert_equal entry.id, json["tournament_entry_id"]
+    assert_equal 2, json["next_round"]
+  end
+
+  test "next_round follows the participation's highest round, not the round just posted" do
+    entry = participation
+    [ 1, 3 ].each { |round| @deck.deck_results.create!(result: "loss", tournament_entry: entry, round: round) }
+
+    post deck_results_path, params: { deck_result: { result: "win", tournament_entry_id: entry.id, round: 4 } }, as: :json
+    assert_equal 5, JSON.parse(response.body)["next_round"]
+
+    post deck_results_path, params: { deck_result: { result: "win", tournament_entry_id: entry.id, round: 2 } }, as: :json
+    assert_response :created
+    assert_equal 5, JSON.parse(response.body)["next_round"], "a gap filled late does not move the next round back"
+  end
+
+  test "a result outside any participation answers no round and no next_round" do
+    post deck_results_path, params: { deck_result: { result: "win", round: 3 } }, as: :json
+
+    assert_response :created
+    json = JSON.parse(response.body)
+    assert json.key?("next_round") && json.key?("round")
+    assert_nil json["next_round"]
+    assert_nil json["round"]
+    assert_nil @deck.deck_results.last.round
+  end
+
+  test "a bye with a leftover BO3 score, format and opponent is stored as a bye" do
+    entry = participation
+
+    post deck_results_path, params: { deck_result: {
+      result: "bye", match_format: "bo3", score: "WW", archetype_id: archetypes(:ogerpon).id,
+      tournament_entry_id: entry.id, round: 1
+    } }, as: :json
+
+    assert_response :created
+    assert_equal "bye", JSON.parse(response.body)["result"]
+    record = @deck.deck_results.last
+    assert_equal [ "bye", nil, "bo1", nil ], [ record.result, record.score, record.match_format, record.archetype_id ]
+  end
+
+  test "a bye outside any participation is refused and writes nothing" do
+    @deck.deck_cards.create!(card: cards(:honedge), quantity: 2)
+
+    assert_no_difference [ -> { DeckResult.count }, -> { DeckVersion.count } ] do
+      post deck_results_path, params: { deck_result: { result: "bye" } }, as: :json
+    end
+
+    assert_response :unprocessable_entity
+    assert_includes JSON.parse(response.body)["errors"], "Result can only be a bye within a tournament participation"
+  end
+
   private
+
+  def participation
+    @user.tournament_entries.create!(tournament: tournaments(:two), deck: @deck, deck_version: Decks::VersionSnapshot.call(@deck))
+  end
 
   # A deck on v1 whose live list has since gained a card.
   def drift_the_deck

@@ -141,6 +141,20 @@ class DeckResultsControllerTest < ActionDispatch::IntegrationTest
     assert_equal deck_versions(:one), @result.reload.deck_version
   end
 
+  test "an update may attach a result to a participation at a round, and clearing the participation clears it" do
+    sign_in @user
+
+    patch deck_deck_result_path(@deck, @result),
+      params: { deck_result: { tournament_entry_id: tournament_entries(:one).id, round: 2 } }
+    assert_redirected_to deck_deck_results_path(@deck)
+    assert_equal [ tournament_entries(:one).id, 2 ], [ @result.reload.tournament_entry_id, @result.round ]
+
+    # The edit form hides the round field rather than removing it, so it still posts.
+    patch deck_deck_result_path(@deck, @result), params: { deck_result: { tournament_entry_id: "", round: 2 } }
+    assert_redirected_to deck_deck_results_path(@deck)
+    assert_equal [ nil, nil ], [ @result.reload.tournament_entry_id, @result.round ]
+  end
+
   test "edit and a refused update hand the form every listed version's period" do
     sign_in @user
     v2 = Decks::VersionSnapshot.call(@deck)

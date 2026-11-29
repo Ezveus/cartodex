@@ -95,4 +95,109 @@ class DeckResultTest < ActiveSupport::TestCase
 
     assert_equal v1, result.reload.deck_version
   end
+
+  # --- rounds ------------------------------------------------------------------------------
+
+  test "a result within a participation requires a positive round, unique to that participation" do
+    entry = tournament_entries(:one)
+    @deck.deck_results.create!(result: "win", tournament_entry: entry, round: 1)
+
+    missing = @deck.deck_results.new(result: "win", tournament_entry: entry)
+    assert_not missing.valid?
+    assert_includes missing.errors[:round], "can't be blank"
+
+    zero = @deck.deck_results.new(result: "win", tournament_entry: entry, round: 0)
+    assert_not zero.valid?
+    assert_includes zero.errors[:round], "must be greater than 0"
+
+    taken = @deck.deck_results.new(result: "win", tournament_entry: entry, round: 1)
+    assert_not taken.valid?
+    assert_includes taken.errors[:round], "has already been taken"
+  end
+
+  test "a result outside any participation drops the round it was given" do
+    result = @deck.deck_results.create!(result: "win", round: 3, deck_version: deck_versions(:one))
+
+    assert_nil result.reload.round
+  end
+
+  test "a bye outside any participation is refused" do
+    result = @deck.deck_results.new(result: "bye", deck_version: deck_versions(:one))
+
+    assert_not result.valid?
+    assert_includes result.errors[:result], "can only be a bye within a tournament participation"
+  end
+
+  # The score is dropped before derive_result_from_score reads it, or "WW" would turn the bye into
+  # a win; the opponent and the format are dropped rather than refused, since the form hides them.
+  test "a bye drops a leftover BO3 score, its format and its opponent" do
+    result = @deck.deck_results.create!(result: "bye", match_format: "bo3", score: "WW",
+      archetype: archetypes(:ogerpon), tournament_entry: tournament_entries(:one), round: 1)
+
+    result.reload
+    assert_equal "bye", result.result
+    assert_nil result.score
+    assert_equal "bo1", result.match_format
+    assert_nil result.archetype_id
+  end
+
+  # Highest + 1, not the lowest unused round: rounds 1 and 3 offer 4. A participation holding no
+  # result is absent, and callers read it with fetch(id, 1).
+  test "next_rounds offers each participation its highest round plus one" do
+    entry = tournament_entries(:one)
+    empty = @deck.user.tournament_entries.create!(tournament: tournaments(:two), deck: @deck, deck_version: deck_versions(:one))
+    @deck.deck_results.create!(result: "win", tournament_entry: entry, round: 3)
+    @deck.deck_results.create!(result: "loss", tournament_entry: entry, round: 1)
+
+    next_rounds = DeckResult.next_rounds(@deck.deck_results.reload.to_a)
+
+    assert_equal({ entry.id => 4 }, next_rounds)
+    assert_not next_rounds.key?(empty.id)
+  end
+
+  # --- what the database refuses when validations are skipped ------------------------------
+
+  test "the round CHECK refuses a round that is not positive" do
+    result = attached_result
+
+    error = assert_raises(ActiveRecord::StatementInvalid) { result.update_columns(round: 0) }
+    assert_match "deck_results_round_within_participation", error.message
+  end
+
+  test "the round CHECK refuses a round left behind on a detached result" do
+    result = attached_result
+
+    error = assert_raises(ActiveRecord::StatementInvalid) { result.update_columns(tournament_entry_id: nil) }
+    assert_match "deck_results_round_within_participation", error.message
+  end
+
+  test "the round CHECK refuses a tournament result with no round" do
+    result = attached_result
+
+    error = assert_raises(ActiveRecord::StatementInvalid) { result.update_columns(round: nil) }
+    assert_match "deck_results_round_within_participation", error.message
+  end
+
+  test "the bye CHECK refuses a bye outside any participation" do
+    result = attached_result
+
+    error = assert_raises(ActiveRecord::StatementInvalid) do
+      result.update_columns(result: "bye", tournament_entry_id: nil, round: nil)
+    end
+    assert_match "deck_results_bye_within_participation", error.message
+  end
+
+  test "the partial UNIQUE index refuses a second result in the same round of a participation" do
+    attached_result
+    other = @deck.deck_results.create!(result: "loss", tournament_entry: tournament_entries(:one), round: 2)
+
+    error = assert_raises(ActiveRecord::RecordNotUnique) { other.update_columns(round: 1) }
+    assert_match "deck_results.tournament_entry_id, deck_results.round", error.message
+  end
+
+  private
+
+  def attached_result
+    @deck.deck_results.create!(result: "win", tournament_entry: tournament_entries(:one), round: 1)
+  end
 end

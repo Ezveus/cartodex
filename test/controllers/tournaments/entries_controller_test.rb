@@ -162,6 +162,28 @@ module Tournaments
 
       assert_redirected_to tournament_entry_path(@tournament, @entry)
       assert_nil result.reload.tournament_entry
+      assert_nil result.round
+    end
+
+    test "detaching a bye is refused with the reason and changes nothing" do
+      bye = @deck.deck_results.create!(result: "bye", played_at: Time.current, tournament_entry: @entry, round: 1)
+
+      delete detach_result_tournament_entry_path(@tournament, @entry), params: { deck_result_id: bye.id }
+
+      assert_redirected_to tournament_entry_path(@tournament, @entry)
+      assert_equal "A bye only exists within its participation: delete it instead.", flash[:alert]
+      bye.reload
+      assert_equal [ @entry.id, 1, "bye" ], [ bye.tournament_entry_id, bye.round, bye.result ]
+    end
+
+    test "attach_results numbers the attached results after the participation's rounds" do
+      @deck.deck_results.create!(result: "loss", played_at: 2.hours.ago, tournament_entry: @entry, round: 1)
+      later = @deck.deck_results.create!(result: "win", played_at: 1.hour.ago, deck_version: deck_versions(:one))
+      earlier = @deck.deck_results.create!(result: "win", played_at: 90.minutes.ago, deck_version: deck_versions(:one))
+
+      post attach_results_tournament_entry_path(@tournament, @entry), params: { deck_result_ids: [ later.id, earlier.id ] }
+
+      assert_equal [ 2, 3 ], [ earlier, later ].map { |r| r.reload.round }
     end
 
     test "cannot attach results to another member's participation" do

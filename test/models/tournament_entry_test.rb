@@ -165,6 +165,26 @@ class TournamentEntryTest < ActiveSupport::TestCase
     assert_nil result.reload.tournament_entry_id
   end
 
+  # A bye exists only inside its participation, so it goes with it; every other result stays on
+  # the deck as a plain result, its round cleared with the participation (the CHECK
+  # deck_results_round_within_participation refuses a round left behind).
+  test "destroying an entry deletes its byes and detaches its other results without a round" do
+    entry = tournament_entries(:one)
+    losses = (1..3).map do |round|
+      entry.deck.deck_results.create!(result: "loss", played_at: Time.current, tournament_entry: entry, round: round)
+    end
+    bye = entry.deck.deck_results.create!(result: "bye", played_at: Time.current, tournament_entry: entry, round: 4)
+
+    assert_difference -> { DeckResult.count }, -1 do
+      assert entry.destroy, entry.errors.full_messages.to_sentence
+    end
+
+    assert_not DeckResult.exists?(bye.id)
+    losses.each(&:reload)
+    assert_equal [ nil ], losses.map(&:tournament_entry_id).uniq
+    assert_equal [ nil ], losses.map(&:round).uniq
+  end
+
   # Already true before this feature, and worth pinning now that a deck can have no owner:
   # deck_belongs_to_user compares deck.user_id != user_id, so a field list can never be used as
   # a member's own participation deck. The guard was there for free — this is the test that says
