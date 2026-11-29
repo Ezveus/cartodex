@@ -12,6 +12,11 @@ module Tournaments
       authorize @entry
       @unassigned_results = @entry.deck.deck_results
         .where(tournament_entry_id: nil).order(played_at: :desc)
+      # Over the results set_entry preloads, so it costs no query; nil when there is nothing to
+      # project (#274). The win rate is the page's own GET parameter and is never stored.
+      @projection = Tournaments::EntryProjection.call(
+        entry: @entry, tournament: @tournament, today: Date.current, win_rate: params[:win_rate]
+      )
     end
 
     def new

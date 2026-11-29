@@ -5,10 +5,13 @@ module Tournaments
       # Tournament.with_standard_pool (the pool and both of its card-set bounds, which
       # EventDetails prints through format_label), and entry.tournament is a fresh record that
       # throws all of it away and re-reads it lazily.
-      def initialize(tournament:, entry:, unassigned_results:)
+      # `projection` is Tournaments::EntryProjection's answer, nil whenever there is nothing to
+      # project (#274).
+      def initialize(tournament:, entry:, unassigned_results:, projection: nil)
         @tournament = tournament
         @entry = entry
         @unassigned_results = unassigned_results
+        @projection = projection
       end
 
       def view_template
@@ -16,6 +19,7 @@ module Tournaments
           header_section
           render Tournaments::EventDetails.new(tournament: @tournament)
           entry_section
+          render ProjectionSection.new(projection: @projection, tournament: @tournament, entry: @entry) if @projection
           results_section
           unassigned_section
         end
