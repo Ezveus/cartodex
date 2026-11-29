@@ -264,16 +264,18 @@ class TournamentTest < ActiveSupport::TestCase
   end
 
   test "no sourced grid, no suggestion" do
-    date = Date.new(2026, 11, 29)
-
-    %w[regional international worlds other].each do |tier|
-      assert_nil build_tournament(tier: tier, date: date).championship_points_for(1, 500), tier
-      assert_nil build_tournament(tier: tier, date: date).paid_depth_for(500), tier
+    [ Date.new(2025, 11, 29), Date.new(2026, 11, 29) ].each do |date|
+      %w[worlds other].each do |tier|
+        assert_nil build_tournament(tier: tier, date: date).championship_points_for(1, 500), "#{tier} #{date}"
+        assert_nil build_tournament(tier: tier, date: date).paid_depth_for(500), "#{tier} #{date}"
+      end
     end
-    assert_nil build_tournament(tier: "league_challenge", date: Date.new(2026, 8, 31)).championship_points_for(1, 50),
-      "the 2026 season has no sourced table"
-    assert_equal 15, build_tournament(tier: "league_challenge", date: Date.new(2026, 9, 1)).championship_points_for(1, 50),
-      "the 2027 season starts on 2026-09-01"
+    %w[league_challenge league_cup regional international].each do |tier|
+      assert_nil build_tournament(tier: tier, date: Date.new(2025, 8, 31)).championship_points_for(1, 50),
+        "#{tier}: the 2025 season has no sourced table"
+    end
+    assert_equal 15, build_tournament(tier: "league_challenge", date: Date.new(2025, 9, 1)).championship_points_for(1, 50),
+      "the 2026 season starts on 2025-09-01"
   end
 
   test "the paid depth is the end of the deepest band whose kicker the field meets" do
@@ -302,13 +304,86 @@ class TournamentTest < ActiveSupport::TestCase
     assert_nil build_tournament(tier: "regional").swiss_rounds_for(121)
   end
 
-  test "a League Challenge never has a top cut; other tiers keep the bands" do
-    assert_nil build_tournament(tier: "league_challenge").top_cut_for(2000)
-    assert_nil build_tournament(tier: "league_challenge").top_cut_for(121)
-    assert_equal 16, build_tournament(tier: "league_cup").top_cut_for(121)
-    assert_nil build_tournament(tier: "league_cup").top_cut_for(8)
-    assert_equal 64, build_tournament(tier: "regional").top_cut_for(2000)
-    assert_nil build_tournament(tier: "regional").top_cut_for(nil)
+  test "a League Challenge never has a top cut, at any field" do
+    challenge = build_tournament(tier: "league_challenge", date: Date.new(2026, 11, 29))
+
+    [ 1, 8, 121, 2000 ].each do |field|
+      assert_nil challenge.top_cut_for(field), "field #{field}"
+      assert challenge.top_cut_known?(field), "field #{field}: no cut is a sourced answer"
+    end
+    refute challenge.top_cut_known?(nil)
+  end
+
+  # Variant #3: 0 single-elimination rounds up to 8 players, 2 (a top 4) up to 20, 3 (a top 8)
+  # beyond — every boundary, both sides.
+  test "a League Cup cuts to the handbook's single-day structure" do
+    cup = build_tournament(tier: "league_cup", date: Date.new(2026, 11, 29))
+
+    { 4 => nil, 8 => nil, 9 => 4, 20 => 4, 21 => 8, 121 => 8, 5000 => 8 }.each do |field, cut|
+      assert_equal_or_nil cut, cup.top_cut_for(field), "field #{field}"
+      assert cup.top_cut_known?(field), "field #{field}"
+    end
+    assert_nil cup.top_cut_for(3)
+    refute cup.top_cut_known?(3), "the handbook's tables start at 4 players"
+    refute_predicate cup, :asymmetrical_top_cut?
+  end
+
+  test "a Regional and an International cut asymmetrically to at most 8 nominal" do
+    %w[regional international].each do |tier|
+      event = build_tournament(tier: tier, date: Date.new(2026, 11, 29))
+
+      { 4 => nil, 8 => nil, 9 => 2, 16 => 2, 17 => 4, 32 => 4, 33 => 6, 64 => 6, 65 => 8, 700 => 8,
+        8192 => 8 }.each do |field, cut|
+        assert_equal_or_nil cut, event.top_cut_for(field), "#{tier} field #{field}"
+        assert event.top_cut_known?(field), "#{tier} field #{field}"
+      end
+      refute event.top_cut_known?(8193), "#{tier}: beyond the handbook's last row"
+      assert_predicate event, :asymmetrical_top_cut?
+    end
+  end
+
+  test "no sourced structure outside the 2026 and 2027 seasons, nor at Worlds or other" do
+    %w[league_challenge league_cup regional international].each do |tier|
+      assert build_tournament(tier: tier, date: Date.new(2025, 9, 1)).top_cut_known?(100), "#{tier} 2026 season"
+      assert build_tournament(tier: tier, date: Date.new(2027, 8, 31)).top_cut_known?(100), "#{tier} 2027 season"
+      refute build_tournament(tier: tier, date: Date.new(2025, 8, 31)).top_cut_known?(100), "#{tier} 2025 season"
+      refute build_tournament(tier: tier, date: Date.new(2027, 9, 1)).top_cut_known?(100), "#{tier} 2028 season"
+      assert_nil build_tournament(tier: tier, date: Date.new(2025, 8, 31)).top_cut_for(100), tier
+    end
+    %w[worlds other].each do |tier|
+      event = build_tournament(tier: tier, date: Date.new(2026, 11, 29))
+      refute event.top_cut_known?(100), tier
+      assert_nil event.top_cut_for(100), tier
+      assert_nil event.two_phase_structure_for(100), tier
+    end
+    refute build_tournament(tier: "regional", date: nil).top_cut_known?(100)
+    assert_nil build_tournament(tier: "regional", date: nil).two_phase_structure_for(100)
+  end
+
+  # Variant #5, every row at both ends: a shifted boundary or a row read from its neighbour goes
+  # red here.
+  test "a Regional or International runs the handbook's two-phase structure" do
+    rows = {
+      [ 4, 8 ] => [ 3, 3, nil, nil ], [ 9, 16 ] => [ 4, 4, nil, 2 ], [ 17, 32 ] => [ 6, 6, nil, 4 ],
+      [ 33, 64 ] => [ 7, 7, nil, 6 ], [ 65, 128 ] => [ 9, 7, 13, 8 ], [ 129, 256 ] => [ 10, 8, 16, 8 ],
+      [ 257, 512 ] => [ 11, 8, 16, 8 ], [ 513, 1024 ] => [ 12, 8, 16, 8 ],
+      [ 1025, 2048 ] => [ 13, 8, 16, 8 ], [ 2049, 4096 ] => [ 14, 8, 16, 8 ],
+      [ 4097, 8192 ] => [ 15, 9, 19, 8 ]
+    }
+    %w[regional international].each do |tier|
+      event = build_tournament(tier: tier, date: Date.new(2026, 3, 1))
+
+      rows.each do |fields, values|
+        fields.each do |field|
+          assert_equal Tournament::TwoPhase.new(*values), event.two_phase_structure_for(field), "#{tier} field #{field}"
+        end
+      end
+      assert_nil event.two_phase_structure_for(3)
+      assert_nil event.two_phase_structure_for(8193)
+      assert_nil event.two_phase_structure_for(nil)
+      assert_nil event.swiss_rounds_for(700), "#{tier}: the league table is not asked"
+    end
+    assert_nil build_tournament(tier: "league_cup", date: Date.new(2026, 3, 1)).two_phase_structure_for(700)
   end
 
   test "division_field_for reads the event's column for the profile's division on the event's date" do
@@ -339,12 +414,28 @@ class TournamentTest < ActiveSupport::TestCase
   # Every band of both 2027 tables, from the issue, at its last placement: paid at a field equal
   # to the kicker, 0 one player short. A table copied from the old grid or carrying the other
   # tier's kickers goes red here, where the acceptance examples alone would not see it.
+  # Every band of every sourced table, at its last placement: paid at a field equal to the kicker,
+  # 0 one player short. A table copied from another season or carrying another tier's kickers goes
+  # red here, where the acceptance examples alone would not see it. Written out rather than read
+  # back from CP_GRIDS, from the official pages (see the spec).
+  league_challenge = [ [ 1, 15, 0 ], [ 2, 12, 4 ], [ 4, 10, 8 ], [ 8, 8, 14 ], [ 16, 6, 25 ], [ 32, 4, 48 ] ]
+  league_cup = [ [ 1, 50, 0 ], [ 2, 40, 4 ], [ 4, 32, 8 ], [ 8, 25, 17 ], [ 16, 20, 48 ], [ 32, 16, 80 ], [ 64, 13, 128 ] ]
   {
-    "league_challenge" => [ [ 1, 15, 0 ], [ 2, 12, 4 ], [ 4, 10, 8 ], [ 8, 8, 14 ], [ 16, 6, 25 ], [ 32, 4, 48 ] ],
-    "league_cup" => [ [ 1, 50, 0 ], [ 2, 40, 4 ], [ 4, 32, 8 ], [ 8, 25, 17 ], [ 16, 20, 48 ], [ 32, 16, 80 ], [ 64, 13, 128 ] ]
-  }.each do |tier, bands|
-    test "the 2027 #{tier} table pays each band at its kicker and nothing below it" do
-      event = build_tournament(tier: tier, date: Date.new(2026, 11, 29))
+    [ 2026, "league_challenge" ] => league_challenge,
+    [ 2027, "league_challenge" ] => league_challenge,
+    [ 2026, "league_cup" ] => league_cup,
+    [ 2027, "league_cup" ] => league_cup,
+    [ 2026, "regional" ] => [ [ 1, 350, 0 ], [ 2, 325, 4 ], [ 4, 300, 8 ], [ 8, 280, 17 ], [ 16, 200, 33 ], [ 32, 160, 65 ],
+                             [ 64, 120, 129 ], [ 128, 80, 257 ], [ 256, 60, 513 ], [ 512, 40, 1025 ], [ 1024, 20, 2049 ] ],
+    [ 2027, "regional" ] => [ [ 1, 350, 0 ], [ 2, 325, 4 ], [ 4, 300, 8 ], [ 8, 280, 17 ], [ 16, 200, 33 ], [ 32, 160, 65 ],
+                             [ 64, 120, 129 ], [ 128, 80, 257 ], [ 256, 60, 513 ], [ 512, 45, 1025 ], [ 1024, 22, 2049 ] ],
+    [ 2026, "international" ] => [ [ 1, 500, 0 ], [ 2, 480, 4 ], [ 4, 420, 8 ], [ 8, 380, 17 ], [ 16, 300, 33 ], [ 32, 240, 65 ],
+                                  [ 64, 180, 129 ], [ 128, 140, 257 ], [ 256, 100, 513 ], [ 512, 80, 1025 ], [ 1024, 40, 2049 ] ],
+    [ 2027, "international" ] => [ [ 1, 500, 0 ], [ 2, 480, 4 ], [ 4, 420, 8 ], [ 8, 380, 17 ], [ 16, 300, 33 ], [ 32, 240, 65 ],
+                                  [ 64, 180, 129 ], [ 128, 140, 257 ], [ 256, 100, 513 ], [ 512, 85, 1025 ], [ 1024, 42, 2049 ] ]
+  }.each do |(season, tier), bands|
+    test "the #{season} #{tier} table pays each band at its kicker and nothing below it" do
+      event = build_tournament(tier: tier, date: Date.new(season - 1, 11, 29))
 
       bands.each do |last_place, points, kicker|
         assert_equal points, event.championship_points_for(last_place, [ kicker, last_place ].max), "#{tier} #{last_place}"
@@ -352,10 +443,53 @@ class TournamentTest < ActiveSupport::TestCase
 
         assert_equal 0, event.championship_points_for(last_place, kicker - 1), "#{tier} #{last_place} one short"
       end
+      first_unpaid = bands.last.first + 1
+      assert_equal 0, event.championship_points_for(first_unpaid, 10_000), "#{tier} #{first_unpaid}: below the last band"
+      assert_equal bands.last.first, event.paid_depth_for(10_000)
     end
   end
 
-  test "only the 2027 season has tables: its last day answers, the next season's first does not" do
+  # A band whose range starts one placement late or early pays the wrong band at its *first*
+  # placement while its last placement still answers right, so the ranges are checked to tile 1..n.
+  test "every sourced table's bands tile from 1st place without a gap or an overlap" do
+    Tournament::CP_GRIDS.each do |season, tables|
+      tables.each do |tier, bands|
+        assert_equal 1, bands.first.first.begin, "#{season} #{tier}"
+        bands.each_cons(2) do |(range, _, _), (following, _, _)|
+          assert_equal range.end + 1, following.begin, "#{season} #{tier} after #{range}"
+        end
+      end
+    end
+  end
+
+  test "a Regional pays each band from its first placement" do
+    regional = build_tournament(tier: "regional", date: Date.new(2026, 11, 29))
+
+    { 3 => 300, 5 => 280, 9 => 200, 17 => 160, 33 => 120, 65 => 80, 129 => 60, 257 => 45, 513 => 22 }.each do |placement, points|
+      assert_equal points, regional.championship_points_for(placement, 5000), "#{placement}"
+    end
+    assert_equal 0, regional.championship_points_for(1025, 5000)
+  end
+
+  # The one place the two seasons differ: a 2026-08-31 Regional keeps 2026's 40, the next day's
+  # pays 2027's 45.
+  test "a Regional's 257th-512th band pays its own season's points across the boundary" do
+    assert_equal 40, build_tournament(tier: "regional", date: Date.new(2026, 8, 31)).championship_points_for(300, 1100)
+    assert_equal 45, build_tournament(tier: "regional", date: Date.new(2026, 9, 1)).championship_points_for(300, 1100)
+    assert_equal 80, build_tournament(tier: "international", date: Date.new(2026, 8, 31)).championship_points_for(300, 1100)
+    assert_equal 85, build_tournament(tier: "international", date: Date.new(2026, 9, 1)).championship_points_for(300, 1100)
+  end
+
+  test "a 700-player Masters field at a 2027 Regional is paid down to 256th" do
+    regional = build_tournament(tier: "regional", date: Date.new(2026, 11, 29))
+
+    assert_equal 256, regional.paid_depth_for(700)
+    assert_equal 60, regional.championship_points_for(200, 700)
+    assert_equal 0, regional.championship_points_for(300, 700), "257th-512th needs 1,025 players"
+    assert_nil regional.championship_points_for(300, nil), "without a field, 300th proves only 300 players"
+  end
+
+  test "the 2027 season's last day answers, the 2028 season's first does not" do
     assert_equal 15, build_tournament(tier: "league_challenge", date: Date.new(2027, 8, 31)).championship_points_for(1, nil)
     assert_nil build_tournament(tier: "league_challenge", date: Date.new(2027, 9, 1)).championship_points_for(1, nil)
   end
@@ -388,6 +522,10 @@ class TournamentTest < ActiveSupport::TestCase
   end
 
   private
+
+  def assert_equal_or_nil(expected, actual, message)
+    expected.nil? ? assert_nil(actual, message) : assert_equal(expected, actual, message)
+  end
 
   def build_tournament(attrs = {})
     Tournament.new({

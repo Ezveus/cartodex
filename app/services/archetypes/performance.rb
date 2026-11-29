@@ -19,7 +19,7 @@ module Archetypes
   # ships instead is the count below — how much of this sample is online — so the blend is named
   # rather than left to be discovered.
   class Performance < ApplicationService
-    # Fixed bands, deliberately not Tournament::TOP_CUT_BANDS. That constant maps an *attendance*
+    # Fixed bands, deliberately not Tournament::TOP_CUTS. That constant maps an *attendance*
     # to a top-cut size (it is what Tournament#top_cut_for reads), so telling whether a
     # placement made the cut needs the event's field size — and the importer never writes one: all
     # three *_participant_count columns are nil on every imported event, measured. A cut-aware

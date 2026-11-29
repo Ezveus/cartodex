@@ -82,8 +82,9 @@ class TournamentEntry < ApplicationRecord
     tournament.championship_points_for(placement, field_size)
   end
 
-  # Indicative top cut for this player's field; nil for a League Challenge, an unknown field or
-  # one too small for a cut.
+  # Top cut for this player's field; nil for a League Challenge, an unknown field, one too small
+  # for a cut, or an event whose season and tier nobody sourced a structure for — see
+  # Tournament#top_cut_known?, which tells those apart.
   def standard_top_cut
     tournament&.top_cut_for(field_size)
   end

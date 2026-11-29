@@ -142,8 +142,10 @@ class TournamentEntryTest < ActiveSupport::TestCase
 
   test "suggested_championship_points is nil at an event of a season with no sourced table" do
     entry = build_entry(placement: 1, participant_count: 12)
-    entry.tournament = tournaments(:two) # League Cup, 2026-02-01: the 2026 season
+    entry.tournament = tournaments(:two) # League Cup, 2026-02-01: the 2026 season, sourced (#273)
+    assert_equal 50, entry.suggested_championship_points
 
+    entry.tournament.date = Date.new(2025, 2, 1) # the 2025 season: nothing sourced
     assert_nil entry.suggested_championship_points
   end
 
@@ -232,15 +234,27 @@ class TournamentEntryTest < ActiveSupport::TestCase
   test "standard_top_cut reads the resolved field" do
     cup = stuttgart
     cup.tier = "league_cup"
-    cup.masters_participant_count = 60
+    cup.masters_participant_count = 16
 
-    assert_equal 8, build_entry(tournament: cup, tournament_profile: masters_profile, participant_count: 70).standard_top_cut
+    assert_equal 4, build_entry(tournament: cup, tournament_profile: masters_profile, participant_count: 70).standard_top_cut,
+      "the event's 16 Masters cut to 4; the stored 70 would cut to 8"
   end
 
+  test "a 2026-season Regional entry suggests that season's points" do
+    regional = stuttgart
+    regional.tier = "regional"
+    regional.date = Date.new(2026, 3, 14)
+    regional.masters_participant_count = 1100
+
+    assert_equal 40, build_entry(tournament: regional, tournament_profile: masters_profile, placement: 300).suggested_championship_points
+  end
+
+  # tournaments(:two) is a 2026-season League Cup: the handbook cuts it to 4 up to 20 players and to
+  # 8 beyond, never to the Top 16 the old bands printed for 65-226.
   test "standard_top_cut bands the fallback count at a tier that has a cut" do
     assert_nil build_entry(participant_count: 8).standard_top_cut
     assert_equal 4, build_entry(participant_count: 16).standard_top_cut
-    assert_equal 16, build_entry(participant_count: 226).standard_top_cut
+    assert_equal 8, build_entry(participant_count: 226).standard_top_cut
     assert_nil build_entry(participant_count: nil).standard_top_cut
   end
 

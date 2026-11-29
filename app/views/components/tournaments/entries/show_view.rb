@@ -38,7 +38,7 @@ module Tournaments
           detail_row("Deck") { link_to(@entry.deck.name, deck_path(@entry.deck)) }
           detail_row("Tournament profile") { @entry.tournament_profile&.player_name || "—" }
           detail_row("Participants") { field_summary&.field_label || "—" }
-          detail_row("Structure (indicative)") { field_summary&.structure || "—" }
+          detail_row("Structure (indicative)") { field_summary&.structure.presence || "—" }
           detail_row("Final placement") { placement_text }
           detail_row("Championship Points") { cp_text }
         end

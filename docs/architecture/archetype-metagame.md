@@ -263,7 +263,7 @@ placement is a result whether or not anybody typed the decklist. `unlisted_count
 `unplaced_count` are the two gaps that follow, named on the page rather than left as subtractions:
 `by_placement` has no band for "unknown", so its column sums to `placed_count` and not to
 `standings_count`. Its placement bands are fixed
-(1st, 2-4, 5-8, …) and deliberately **not** `Tournament::TOP_CUT_BANDS`, which maps an *attendance*
+(1st, 2-4, 5-8, …) and deliberately **not** `Tournament::TOP_CUTS`, which maps an *attendance*
 to a cut size for `Tournament#top_cut_for`: telling whether a placement made the cut needs
 the event's field size, which the archetype-history importer writes none of — all three
 `*_participant_count` columns are nil on every event it creates. The **event** source now writes
