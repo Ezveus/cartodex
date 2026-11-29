@@ -39,7 +39,10 @@ module DeckResults
       render Ui::StatusBadge.new(status: result, label: result.capitalize)
     end
 
+    # A bye was no match: no format was played and no score kept.
     def match_label(r)
+      return "\u2014" if r.bye?
+
       label = r.match_format.upcase
       label = "#{label} · #{r.score}" if r.score.present?
       label

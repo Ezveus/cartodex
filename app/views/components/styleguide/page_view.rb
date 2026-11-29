@@ -21,7 +21,8 @@ module Styleguide
     ].freeze
 
     RESULTS = [
-      [ "win", "Victoire" ], [ "loss", "Défaite" ], [ "draw", "Nul" ], [ "timeout", "Temps écoulé" ]
+      [ "win", "Victoire" ], [ "loss", "Défaite" ], [ "draw", "Nul" ], [ "timeout", "Temps écoulé" ],
+      [ "bye", "Exempt" ]
     ].freeze
 
     TYPE_SCALE = [

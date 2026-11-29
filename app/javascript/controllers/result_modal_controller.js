@@ -7,7 +7,7 @@ export default class extends Controller {
     "dialog", "archetypeInput", "archetypeId", "archetypeResults",
     "notesInput", "createSection", "primaryInput", "primaryId",
     "primaryResults", "secondaryInput", "secondaryId", "secondaryResults",
-    "tournamentEntrySelect", "submitButton", "actions",
+    "submitButton", "actions",
     "versionPrompt", "versionPromptText", "versionChoice"
   ]
   static values = { deckKey: String }
@@ -155,19 +155,25 @@ export default class extends Controller {
     if (!result) return null
 
     let archetypeId = this.archetypeIdTarget.value
+    const bye = result === "bye"
 
-    // If create section is visible and no archetype selected, create one first
-    if (!archetypeId && this.createSectionTarget.style.display !== "none" && this.primaryIdTarget.value) {
+    // If create section is visible and no archetype selected, create one first —
+    // not for a bye, which carries no opponent and whose archetype the server drops.
+    if (!bye && !archetypeId && this.createSectionTarget.style.display !== "none" && this.primaryIdTarget.value) {
       archetypeId = await this.#createdArchetypeId()
       if (!archetypeId) return null
     }
+
+    const tournamentEntryId = this.#fieldValue("tournament_entry_id") || null
 
     return {
       result,
       match_format: this.#fieldValue("match_format"),
       score: this.#fieldValue("score") || null,
       archetype_id: archetypeId || null,
-      tournament_entry_id: this.hasTournamentEntrySelectTarget ? (this.tournamentEntrySelectTarget.value || null) : null,
+      tournament_entry_id: tournamentEntryId,
+      // Only with a participation: the field is hidden, not emptied, without one.
+      round: tournamentEntryId ? (this.#fieldValue("round") || null) : null,
       notes: this.notesInputTarget.value,
       played_at: this.pendingPlayedAt
     }
@@ -198,9 +204,20 @@ export default class extends Controller {
       return false
     }
 
+    // Before close(), which resets the select: the modal outlives the save, and
+    // the option would otherwise go on offering the round just used.
+    this.#recordNextRound(data)
     this.close()
     this.#updateStats(data.deck_stats)
     return false
+  }
+
+  #recordNextRound({ tournament_entry_id: entryId, next_round: nextRound }) {
+    if (entryId == null || nextRound == null) return
+
+    const select = this.element.querySelector('[name="deck_result[tournament_entry_id]"]')
+    const option = select && Array.from(select.options).find((candidate) => candidate.value === String(entryId))
+    if (option) option.dataset.nextRound = String(nextRound)
   }
 
   // The sentence is the server's, printed as sent: it alone knows whether the
@@ -336,12 +353,12 @@ export default class extends Controller {
     this.archetypeInputTarget.value = ""
     this.archetypeResultsTarget.innerHTML = ""
     this.notesInputTarget.value = ""
-    if (this.hasTournamentEntrySelectTarget) this.tournamentEntrySelectTarget.value = ""
     this.#resetResultFields()
     this.#hideCreateSection()
   }
 
-  // The result/format/score live in a nested match-result controller.
+  // The result, format, score, participation and round live in a nested
+  // match-result controller, whose reset() clears them.
   #fieldValue(name) {
     const input = this.element.querySelector(`[name="deck_result[${name}]"]`)
     return input ? input.value : ""
