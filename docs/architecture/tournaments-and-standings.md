@@ -91,11 +91,17 @@ owned deck today, and the guard is what stops a future caller detonating a membe
 standings delete.
 
 **The event carries three field sizes, and `TournamentEntry#participant_count` survives beside
-them.** `junior_participant_count`/`senior_participant_count`/`masters_participant_count` are
+them as a fallback.** `junior_participant_count`/`senior_participant_count`/`masters_participant_count` are
 read through `Tournament#participant_count_for(division)` and cap a standing's `placement` — per
 division, because Play! Pokémon ranks a placement against the size of *that player's* age
-division. The entry's own column is not a duplicate and is not derivable from them: an entry with
-no `tournament_profile` has no division, so there is nothing on the event to read.
+division. Since #272 they win for a participation too: `TournamentEntry#division_field` returns
+`Tournament#division_field_for(profile)` — the event's column for the profile's division on the
+event's date — and falls back to the entry's own column only when the event cannot answer (no
+`tournament_profile`, a profile with no date of birth, or no size recorded for that division). The
+CP suggestion, the structure hint, the entry's placement validation, the entry page and
+*My tournaments* all read it, and the stored column is never overwritten — it simply goes unread
+while the event answers, so lowering a division size below a recorded placement makes that entry
+unsavable until the placement is corrected, the same rule a standing follows.
 `TournamentStanding::DIVISIONS` is `TournamentProfile::DIVISIONS` mapped to Strings rather than a
 second list — and `TournamentProfile#division` answers with a **Symbol**, which the enum column
 will not take, so the prefill calls `.to_s` and asks about the *event's* date rather than today

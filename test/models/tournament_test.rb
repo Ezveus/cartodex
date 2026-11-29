@@ -220,6 +220,173 @@ class TournamentTest < ActiveSupport::TestCase
     end
   end
 
+  # --- Championship Points (#272) -------------------------------------------------------------
+
+  test "the 2027 League Challenge pays 15 for a win, whatever the field" do
+    challenge = build_tournament(tier: "league_challenge", date: Date.new(2026, 11, 29))
+
+    assert_equal 15, challenge.championship_points_for(1, 6)
+    assert_equal 15, challenge.championship_points_for(1, nil), "1st place's kicker is 0: met by any field"
+  end
+
+  test "the 2027 League Cup pays 50 for a win without a field" do
+    assert_equal 50, build_tournament(tier: "league_cup", date: Date.new(2026, 11, 29)).championship_points_for(1, nil)
+  end
+
+  test "a band whose kicker exceeds the division field pays 0, not the band's points" do
+    challenge = build_tournament(tier: "league_challenge", date: Date.new(2026, 11, 29))
+
+    assert_equal 0, challenge.championship_points_for(3, 6), "Junior field 6, 3rd: kicker 8 not met"
+    assert_equal 10, challenge.championship_points_for(4, 8), "Senior field 8, 4th: kicker 8 met"
+    assert_equal 0, challenge.championship_points_for(5, 8), "Senior field 8, 5th: kicker 14 not met"
+    assert_equal 4, challenge.championship_points_for(32, 121), "Masters field 121, 32nd"
+    assert_equal 0, challenge.championship_points_for(33, 121), "Masters field 121, 33rd: below the last band"
+  end
+
+  # The kicker is "at least": a field exactly at it pays, one player short does not. Both cups'
+  # 17–32 band, where a wrong comparison would most plausibly hide.
+  test "a kicker is met by a field equal to it and missed one player short" do
+    cup = build_tournament(tier: "league_cup", date: Date.new(2026, 11, 29))
+
+    assert_equal 16, cup.championship_points_for(20, 80)
+    assert_equal 0, cup.championship_points_for(20, 79)
+    assert_equal 13, cup.championship_points_for(64, 128)
+    assert_equal 0, cup.championship_points_for(65, 300), "below the cup's last band"
+  end
+
+  test "without a field, only a kicker the placement itself proves is decidable" do
+    challenge = build_tournament(tier: "league_challenge", date: Date.new(2026, 11, 29))
+
+    assert_nil challenge.championship_points_for(2, nil), "2nd proves a field of 2, kicker is 4"
+    assert_nil challenge.championship_points_for(17, nil)
+    assert_equal 0, challenge.championship_points_for(33, nil), "no field makes 33rd pay"
+    assert_nil challenge.championship_points_for(nil, 121)
+  end
+
+  test "no sourced grid, no suggestion" do
+    date = Date.new(2026, 11, 29)
+
+    %w[regional international worlds other].each do |tier|
+      assert_nil build_tournament(tier: tier, date: date).championship_points_for(1, 500), tier
+      assert_nil build_tournament(tier: tier, date: date).paid_depth_for(500), tier
+    end
+    assert_nil build_tournament(tier: "league_challenge", date: Date.new(2026, 8, 31)).championship_points_for(1, 50),
+      "the 2026 season has no sourced table"
+    assert_equal 15, build_tournament(tier: "league_challenge", date: Date.new(2026, 9, 1)).championship_points_for(1, 50),
+      "the 2027 season starts on 2026-09-01"
+  end
+
+  test "the paid depth is the end of the deepest band whose kicker the field meets" do
+    challenge = build_tournament(tier: "league_challenge", date: Date.new(2026, 11, 29))
+
+    assert_equal 2, challenge.paid_depth_for(6)
+    assert_equal 4, challenge.paid_depth_for(8)
+    assert_equal 32, challenge.paid_depth_for(121)
+    assert_equal 1, challenge.paid_depth_for(3)
+    assert_nil challenge.paid_depth_for(nil)
+    assert_equal 32, build_tournament(tier: "league_cup", date: Date.new(2026, 11, 29)).paid_depth_for(121)
+  end
+
+  test "Swiss rounds follow the official table at the two league tiers only" do
+    challenge = build_tournament(tier: "league_challenge", date: Date.new(2026, 11, 29))
+
+    assert_nil challenge.swiss_rounds_for(3)
+    assert_equal 3, challenge.swiss_rounds_for(4)
+    assert_equal 3, challenge.swiss_rounds_for(8)
+    assert_equal 4, challenge.swiss_rounds_for(9)
+    assert_equal 7, challenge.swiss_rounds_for(121)
+    assert_equal 8, challenge.swiss_rounds_for(226)
+    assert_nil challenge.swiss_rounds_for(227)
+    assert_nil challenge.swiss_rounds_for(nil)
+    assert_equal 7, build_tournament(tier: "league_cup").swiss_rounds_for(121)
+    assert_nil build_tournament(tier: "regional").swiss_rounds_for(121)
+  end
+
+  test "a League Challenge never has a top cut; other tiers keep the bands" do
+    assert_nil build_tournament(tier: "league_challenge").top_cut_for(2000)
+    assert_nil build_tournament(tier: "league_challenge").top_cut_for(121)
+    assert_equal 16, build_tournament(tier: "league_cup").top_cut_for(121)
+    assert_nil build_tournament(tier: "league_cup").top_cut_for(8)
+    assert_equal 64, build_tournament(tier: "regional").top_cut_for(2000)
+    assert_nil build_tournament(tier: "regional").top_cut_for(nil)
+  end
+
+  test "division_field_for reads the event's column for the profile's division on the event's date" do
+    stuttgart = build_tournament(tier: "league_challenge", date: Date.new(2026, 11, 29),
+                                 junior_participant_count: 6, senior_participant_count: 8,
+                                 masters_participant_count: 121)
+
+    field = stuttgart.division_field_for(TournamentProfile.new(date_of_birth: Date.new(1992, 5, 1)))
+    assert_equal Tournament::DivisionField.new(count: 121, division: "masters"), field
+    assert_predicate field, :from_event?
+    assert_equal 6, stuttgart.division_field_for(TournamentProfile.new(date_of_birth: Date.new(2016, 1, 1))).count
+    assert_nil stuttgart.division_field_for(nil)
+    assert_nil stuttgart.division_field_for(TournamentProfile.new(date_of_birth: nil))
+    stuttgart.masters_participant_count = nil
+    assert_nil stuttgart.division_field_for(TournamentProfile.new(date_of_birth: Date.new(1992, 5, 1)))
+  end
+
+  # Born in 2010: 16 during the 2026 season (Senior), 17 during the 2027 one (Masters). Asking
+  # with today's date instead of the event's would read the wrong column on one side of the flip.
+  test "division_field_for asks the division on the event's date, not today's" do
+    profile = TournamentProfile.new(date_of_birth: Date.new(2010, 6, 1))
+    counts = { senior_participant_count: 30, masters_participant_count: 90 }
+
+    assert_equal 30, build_tournament(date: Date.new(2026, 8, 31), **counts).division_field_for(profile).count
+    assert_equal 90, build_tournament(date: Date.new(2026, 9, 1), **counts).division_field_for(profile).count
+  end
+
+  # Every band of both 2027 tables, from the issue, at its last placement: paid at a field equal
+  # to the kicker, 0 one player short. A table copied from the old grid or carrying the other
+  # tier's kickers goes red here, where the acceptance examples alone would not see it.
+  {
+    "league_challenge" => [ [ 1, 15, 0 ], [ 2, 12, 4 ], [ 4, 10, 8 ], [ 8, 8, 14 ], [ 16, 6, 25 ], [ 32, 4, 48 ] ],
+    "league_cup" => [ [ 1, 50, 0 ], [ 2, 40, 4 ], [ 4, 32, 8 ], [ 8, 25, 17 ], [ 16, 20, 48 ], [ 32, 16, 80 ], [ 64, 13, 128 ] ]
+  }.each do |tier, bands|
+    test "the 2027 #{tier} table pays each band at its kicker and nothing below it" do
+      event = build_tournament(tier: tier, date: Date.new(2026, 11, 29))
+
+      bands.each do |last_place, points, kicker|
+        assert_equal points, event.championship_points_for(last_place, [ kicker, last_place ].max), "#{tier} #{last_place}"
+        next if kicker.zero?
+
+        assert_equal 0, event.championship_points_for(last_place, kicker - 1), "#{tier} #{last_place} one short"
+      end
+    end
+  end
+
+  test "only the 2027 season has tables: its last day answers, the next season's first does not" do
+    assert_equal 15, build_tournament(tier: "league_challenge", date: Date.new(2027, 8, 31)).championship_points_for(1, nil)
+    assert_nil build_tournament(tier: "league_challenge", date: Date.new(2027, 9, 1)).championship_points_for(1, nil)
+  end
+
+  test "a placement below a cup's last band pays 0 without a field" do
+    assert_equal 0, build_tournament(tier: "league_cup", date: Date.new(2026, 11, 29)).championship_points_for(65, nil)
+  end
+
+  # Assumption 2 of the spec: the field-unknown rule is "a kicker the placement proves", not a
+  # special case for 1st place. Indistinguishable on the 2027 tables, so a synthetic one.
+  test "without a field, any kicker no higher than the placement counts as met" do
+    event = build_tournament(tier: "league_challenge", date: Date.new(2026, 11, 29))
+    event.define_singleton_method(:cp_grid) { [ [ 1..2, 20, 0 ], [ 3..4, 10, 3 ] ] }
+
+    assert_equal 10, event.championship_points_for(3, nil)
+    assert_equal 10, event.championship_points_for(4, nil)
+    assert_equal 0, event.championship_points_for(3, 2), "a known field below the kicker still pays 0"
+  end
+
+  test "Swiss rounds change exactly at each official boundary" do
+    challenge = build_tournament(tier: "league_challenge")
+
+    { 8 => 3, 9 => 4, 12 => 4, 13 => 5, 20 => 5, 21 => 5, 32 => 5, 33 => 6, 64 => 6, 65 => 7,
+      128 => 7, 129 => 8 }.each do |field, rounds|
+      assert_equal rounds, challenge.swiss_rounds_for(field), "field #{field}"
+    end
+    %w[regional international worlds other].each do |tier|
+      assert_nil build_tournament(tier: tier).swiss_rounds_for(50), tier
+    end
+  end
+
   private
 
   def build_tournament(attrs = {})

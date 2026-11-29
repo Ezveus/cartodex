@@ -83,6 +83,9 @@ module Tournaments
       @entry = current_user.tournament_entries
         .includes(:deck, :tournament_profile, deck_results: :archetype)
         .find_by!(id: params[:id], tournament_id: @tournament.id)
+      # The very row the lookup was scoped by. TournamentEntry#division_field reads the event's
+      # division columns, and without this the entry would re-read the event a second time.
+      @entry.tournament = @tournament
     end
 
     def set_form_collections

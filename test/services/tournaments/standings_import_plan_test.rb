@@ -21,8 +21,8 @@ class Tournaments::StandingsImportPlanTest < ActiveSupport::TestCase
   end
 
   # tournaments.tier defaults to "regional" in the schema, so an undecided tier files a World
-  # Championship as a Regional — which then hands a claimant 350 championship points from
-  # Tournament::CP_REFERENCE instead of 600, on a page only its creator or an admin can fix.
+  # Championship as a Regional — which then reads a claimant's CP suggestion and structure from
+  # the wrong tier (Tournament::CP_GRIDS), on a page only its creator or an admin can fix.
   test "derives the tier from the event name" do
     names = {
       "World Championships 2026" => "worlds",
@@ -158,7 +158,7 @@ class Tournaments::StandingsImportPlanTest < ActiveSupport::TestCase
 
   # TIER_PATTERNS reads an event *name*, and online event names are arbitrary — "TOURNAMENT OF
   # DOOM! WORLDS LCQ!", "CrownOfSpain #4". A name holding "Regional" would be filed as a Regional
-  # and Tournament::CP_REFERENCE would then offer championship points for an online event.
+  # and Tournament::CP_GRIDS would then be asked for championship points for an online event.
   test "forces an online event's tier instead of reading it out of the name" do
     name = "Regional Rumble Weekly #4"
 

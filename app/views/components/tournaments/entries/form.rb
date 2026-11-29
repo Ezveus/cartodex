@@ -35,16 +35,7 @@ module Tournaments
 
           version_select(f) if @versions.any?
 
-          render Ui::FormGroup.new do
-            f.label :tournament_profile_id, "Tournament profile (optional)", class: "form-label"
-            f.collection_select :tournament_profile_id, @tournament_profiles, :id, :player_name,
-              { include_blank: "— None —" }, class: "form-input"
-          end
-
-          render Ui::FormGroup.new(hint: top_cut_hint) do
-            f.label :participant_count, "Number of participants", class: "form-label"
-            f.number_field :participant_count, class: "form-input", min: 1
-          end
+          participant_fields(f)
 
           render Ui::FormGroup.new do
             f.label :placement, "Final placement", class: "form-label"
@@ -107,19 +98,80 @@ module Tournaments
         tournament_entry_path(@tournament, @entry)
       end
 
-      def top_cut_hint
-        cut = @entry.standard_top_cut
-        return "Standard top cut for this attendance is indicative only." if @entry.participant_count.blank?
+      # The profile select and the field it decides. When the selected profile's division size is
+      # on the event, that number is the field (TournamentEntry#division_field) and the form says
+      # so instead of asking; otherwise it asks for the participation's own count. Every option
+      # carries the server's sentence for its profile, and entry_field_controller.js only copies
+      # the selected one across on change — it computes nothing. The input is hidden, never
+      # removed, so a stored fallback survives switching profiles back and forth.
+      def participant_fields(form)
+        resolved = @tournament.division_field_for(selected_profile)
 
-        cut ? "Standard top cut for #{@entry.participant_count} participants: Top #{cut} (indicative)." :
-          "No standard top cut for #{@entry.participant_count} participants (indicative)."
+        div(data: { controller: "entry-field" }) do
+          render Ui::FormGroup.new do
+            form.label :tournament_profile_id, "Tournament profile (optional)", class: "form-label"
+            form.select :tournament_profile_id, profile_options, { include_blank: "— None —" },
+              class: "form-input",
+              data: { entry_field_target: "profile", action: "change->entry-field#toggle" }
+          end
+
+          render Ui::FormGroup.new(hidden: resolved.nil?, data: { entry_field_target: "resolved" }) do
+            span(class: "form-label") { "Number of participants" }
+            p(data: { entry_field_target: "summary" }) { resolved && summary_for(resolved) }
+          end
+
+          render Ui::FormGroup.new(hint: fallback_hint, hidden: !resolved.nil?, data: { entry_field_target: "input" }) do
+            form.label :participant_count, "Number of participants", class: "form-label"
+            form.number_field :participant_count, class: "form-input", min: 1
+          end
+        end
+      end
+
+      # [name, id, attributes] — the attributes only on a profile whose division size the event
+      # holds; "— None —" and every other profile carry none, which is what shows the input.
+      def profile_options
+        @tournament_profiles.map do |profile|
+          field = @tournament.division_field_for(profile)
+          attributes = field ? { "data-field-summary" => summary_for(field) } : {}
+          [ profile.player_name, profile.id, attributes ]
+        end
+      end
+
+      # The selected profile, looked up among the reader's own. A refused submission re-renders
+      # with whatever id was posted, a stranger's included (the model refuses it, but only after
+      # the fact) — reading @entry.tournament_profile here printed that profile's age division.
+      def selected_profile
+        @tournament_profiles.find { |profile| profile.id == @entry.tournament_profile_id }
+      end
+
+      def summary_for(field)
+        FieldSummary.new(tournament: @tournament, field: field).sentence
+      end
+
+      # About the input, which is the fallback: what the stored count means at this event's tier.
+      def fallback_hint
+        count = @entry.participant_count
+        return "Your age division's field. Asked only when the event does not record it." if count.blank?
+
+        FieldSummary.new(tournament: @tournament, field: Tournament::DivisionField.new(count: count, division: nil)).structure
       end
 
       def cp_hint
-        suggested = @entry.suggested_championship_points
-        return "Reference CP depends on tier and placement — you can always override it." if suggested.nil?
+        return "No sourced CP table for this event's season and tier — enter it by hand." if @tournament.cp_grid.nil?
 
-        "Reference CP for a #{@entry.placement.ordinalize} place at this tier: #{suggested} (indicative, editable)."
+        # Computed from the participation as saved: the profile select and the placement input move
+        # live and this sentence does not, so it says which state it describes — and it is offered
+        # only while the record *is* the saved state. A refused submission carries the posted
+        # values, a stranger's profile id possibly among them.
+        suggested = @entry.changed? ? nil : @entry.suggested_championship_points
+        return "Reference CP depends on placement and division field — you can always override it." if suggested.nil?
+
+        "Reference CP as saved (#{@entry.placement.ordinalize} place#{saved_profile_clause}): #{suggested} (indicative, editable)."
+      end
+
+      def saved_profile_clause
+        profile = @entry.tournament_profile
+        profile ? ", #{profile.player_name}" : ""
       end
     end
   end
