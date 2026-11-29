@@ -2067,7 +2067,82 @@ class DecksControllerTest < ActionDispatch::IntegrationTest
     assert_equal small, large, "query count grew with the version count: #{small} -> #{large}"
   end
 
+  # --- rounds and byes (#275) ------------------------------------------------------------------
+
+  # Highest + 1, not the lowest free number: rounds 1 and 3 offer 4, where the other rule would
+  # offer 2. A participation with no result is absent from next_rounds and offered round 1.
+  test "the result modal offers each participation its next round" do
+    empty = participation_of_its_own(@deck, 0)
+    played = participation_of_its_own(@deck, 1)
+    [ 1, 3 ].each { |round| @deck.deck_results.create!(result: "win", tournament_entry: played, round: round) }
+
+    get deck_path(@deck)
+
+    assert_response :success
+    select = "dialog.result-modal select[name='deck_result[tournament_entry_id]']"
+    assert_select "#{select} option[value=?][data-next-round='1']", empty.id.to_s
+    assert_select "#{select} option[value=?][data-next-round='4']", played.id.to_s
+  end
+
+  # The prefill is computed from deck_results, which owner_show already preloads: a literal,
+  # measured before the round existed in any view, so a prefill that queried per participation —
+  # or reloaded the results — moves it.
+  test "the deck page's cost with participations holding rounds is pinned" do
+    get deck_path(@deck) # warm the session
+
+    3.times do |i|
+      entry = participation_of_its_own(@deck, i)
+      [ 1, 2 ].each { |round| @deck.deck_results.create!(result: "win", tournament_entry: entry, round: round) }
+    end
+
+    assert_equal 17, count_queries { get deck_path(@deck) }
+    assert_response :success
+  end
+
+  # A bye is not a game played: the total is the sum of the four counts, and the win rate is wins
+  # over that total, on the overall figures and on the version's row alike.
+  test "a bye counts in no figure of the stats page" do
+    bye_beside_a_win
+
+    get stats_deck_path(@deck)
+
+    assert_response :success
+    assert_equal "1", stat_value("total")
+    assert_equal "100%", stat_value("win rate")
+    version_row = css_select(".version-summary .data-table-body .data-table-row").first
+    # Win% is the eighth of Decks::VersionSummaryTable::COLUMNS.
+    assert_equal "100%", version_row.css(".data-table-cell")[7].text.strip
+    assert_no_match(/Unknown/, response.body)
+  end
+
+  test "a bye opens no Unknown row on the matchups page and is not in its total" do
+    bye_beside_a_win
+    @deck.update!(archetype: archetypes(:ogerpon))
+
+    get matchups_decks_path
+
+    assert_response :success
+    section = css_select(".matchup-archetype-section").find { |s| s.at_css("h2").text == archetypes(:ogerpon).name }
+    total = section.css(".stat").find { |stat| stat.at_css(".stat-label").text == "total" }
+    games = DeckResult.games.where(deck: @user.decks.where(archetype: archetypes(:ogerpon))).count
+    assert_equal games.to_s, total.at_css(".stat-value").text
+    assert_no_match(/Unknown/, section.to_html)
+  end
+
   private
+
+  # One win and one bye, both in round order at the fixture participation, and nothing else.
+  def bye_beside_a_win
+    @deck.deck_results.destroy_all
+    entry = tournament_entries(:one)
+    @deck.deck_results.create!(result: "win", tournament_entry: entry, round: 1, archetype: archetypes(:ogerpon))
+    @deck.deck_results.create!(result: "bye", tournament_entry: entry, round: 2)
+  end
+
+  def stat_value(label)
+    stat = css_select(".deck-show-stats .stat").find { |s| s.at_css(".stat-label").text == label }
+    stat.at_css(".stat-value").text
+  end
 
   # Gives the card an art URL and stubs HttpFetcher to answer it with a small PNG, recording each
   # URL asked for. Pair with restore_http_fetcher in an `ensure`.

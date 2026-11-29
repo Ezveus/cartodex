@@ -5,11 +5,18 @@ import { Controller } from "@hotwired/stimulus"
 // derived from the games and the manual result buttons are locked. Keeps three
 // hidden inputs (match_format, result, score) in sync so the surrounding form
 // or the result modal can read them.
+//
+// Also the participation select and its round: Bye and the round are offered
+// only while a participation is picked (the model refuses a bye outside one),
+// and a bye hides every byeHidden element — the format, the score and the
+// opponent fields, none of which a bye carries. The round a selection offers is
+// the server's, on the option (data-next-round); nothing here counts rounds.
 export default class extends Controller {
   static targets = [
     "matchFormatInput", "resultInput", "scoreInput",
     "formatBtn", "resultBtn", "resultButtons",
-    "gameBtn", "gameRow", "scoreSection"
+    "gameBtn", "gameRow", "scoreSection",
+    "entrySelect", "roundGroup", "roundInput", "byeButton", "byeHidden"
   ]
 
   connect() {
@@ -44,6 +51,16 @@ export default class extends Controller {
     this.#sync()
   }
 
+  // Only on a change, never on connect: the edit form arrives with the result's
+  // own round in the field, and connect must not overwrite it.
+  selectEntry() {
+    if (this.hasRoundInputTarget) {
+      const option = this.entrySelectTarget.selectedOptions[0]
+      this.roundInputTarget.value = this.#entrySelected() ? (option?.dataset.nextRound || "") : ""
+    }
+    this.#sync()
+  }
+
   clearScore() {
     this.scoreInputTarget.value = ""
     this.#sync()
@@ -54,6 +71,8 @@ export default class extends Controller {
     this.matchFormatInputTarget.value = "bo1"
     this.resultInputTarget.value = ""
     this.scoreInputTarget.value = ""
+    if (this.hasEntrySelectTarget) this.entrySelectTarget.value = ""
+    if (this.hasRoundInputTarget) this.roundInputTarget.value = ""
     this.#sync()
   }
 
@@ -74,7 +93,18 @@ export default class extends Controller {
     return (this.scoreInputTarget.value || "").split("").filter(Boolean)
   }
 
+  #entrySelected() {
+    return this.hasEntrySelectTarget && this.entrySelectTarget.value !== ""
+  }
+
   #sync() {
+    const entrySelected = this.#entrySelected()
+    // A bye without a participation is refused by the model, so losing the
+    // participation loses the bye rather than leaving it to be refused.
+    if (!entrySelected && this.resultInputTarget.value === "bye") this.resultInputTarget.value = ""
+    this.roundGroupTargets.forEach(el => { el.hidden = !entrySelected })
+    this.byeButtonTargets.forEach(el => { el.hidden = !entrySelected })
+
     const format = this.matchFormatInputTarget.value || "bo1"
     const isBo3 = format === "bo3"
 
@@ -97,6 +127,9 @@ export default class extends Controller {
       if (derived) this.resultInputTarget.value = derived
     }
     this.#setResultButtons(this.resultInputTarget.value, locked)
+
+    const bye = this.resultInputTarget.value === "bye"
+    this.byeHiddenTargets.forEach(el => { el.hidden = bye })
   }
 
   #gameEnabled(games, i) {

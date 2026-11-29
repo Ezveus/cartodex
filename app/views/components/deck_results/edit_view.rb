@@ -1,7 +1,8 @@
 module DeckResults
   class EditView < ApplicationComponent
-    def initialize(deck:, result:, versions:, periods: {})
+    def initialize(deck:, result:, versions:, periods: {}, next_rounds: {})
       @deck = deck
+      @next_rounds = next_rounds
       @periods = periods || {}
       @result = result
       @versions = versions
@@ -14,25 +15,19 @@ module DeckResults
         form_with(model: @result, url: deck_deck_result_path(@deck, @result), method: :patch, class: "deck-form") do |f|
           render Ui::FormErrors.new(resource: @result)
 
-          render DeckResults::ResultFields.new(result: @result)
-
-          render Ui::FormGroup.new do
-            f.label :archetype_id, "Archetype", class: "form-label"
-            f.collection_select :archetype_id, Archetype.order(:name), :id, :name,
-              { include_blank: "\u2014 None \u2014" }, class: "form-input"
+          # Ordered as Decks::ResultModal orders them, by the event's date, newest first.
+          entries = @deck.tournament_entries.sort_by { |e| e.tournament.date }.reverse
+          render DeckResults::ResultFields.new(result: @result, entries: entries, next_rounds: @next_rounds) do
+            render Ui::FormGroup.new do
+              f.label :archetype_id, "Archetype", class: "form-label"
+              f.collection_select :archetype_id, Archetype.order(:name), :id, :name,
+                { include_blank: "\u2014 None \u2014" }, class: "form-input"
+            end
           end
 
           render Ui::FormGroup.new do
             f.label :played_at, class: "form-label"
             f.datetime_local_field :played_at, class: "form-input"
-          end
-
-          render Ui::FormGroup.new do
-            f.label :tournament_entry_id, "Tournament", class: "form-label"
-            f.select :tournament_entry_id,
-              @deck.tournament_entries.sort_by { |e| e.tournament.date }.reverse
-                .map { |e| [ e.picker_label, e.id ] },
-              { include_blank: "— None —" }, class: "form-input"
           end
 
           version_group(f)

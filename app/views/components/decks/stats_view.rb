@@ -47,7 +47,8 @@ module Decks
 
     def overall_stats
       counts = @deck.result_counts(@results)
-      total = @results.size
+      # The games counted, not the results listed: a bye is a result and not a game.
+      total = counts.values.sum
       win_rate = total > 0 ? (counts["win"].to_f / total * 100).round(0) : 0
 
       div(class: "deck-show-stats") do
