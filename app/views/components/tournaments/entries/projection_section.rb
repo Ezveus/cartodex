@@ -100,12 +100,20 @@ module Tournaments
         "#{subject} no result: record #{missing.one? ? 'it' : 'them'} to see what remains."
       end
 
+      # One child for the cell: below the breakpoint a .data-table-cell is a space-between flex row,
+      # which spread the figure, the form and the refusal across the card as three columns.
       def chance
-        div do
-          probability = @projection.probability
-          strong(class: "tournament-projection-chance") { Kernel.format("%.1f %%", probability * 100) }
-          plain " at a #{@projection.win_rate} % match win rate"
+        div(class: "tournament-projection-chance-block") do
+          div do
+            strong(class: "tournament-projection-chance") { Kernel.format("%.1f %%", @projection.probability * 100) }
+            plain " at a #{@projection.win_rate} % match win rate"
+          end
+          win_rate_form
+          p(class: "form-error") { @projection.win_rate_error } if @projection.win_rate_error
         end
+      end
+
+      def win_rate_form
         form(action: tournament_entry_path(@tournament, @entry), method: "get", class: "tournament-projection-form") do
           label(for: "win_rate", class: "form-label") { "Match win rate (%)" }
           input(type: "number", id: "win_rate", name: "win_rate", class: "form-input",
@@ -113,7 +121,6 @@ module Tournaments
                 max: EntryProjection::WIN_RATE_RANGE.max, step: 1)
           button(type: "submit", class: "btn btn-secondary btn-sm") { "Compute" }
         end
-        p(class: "form-error") { @projection.win_rate_error } if @projection.win_rate_error
       end
 
       def extra_rounds_text
