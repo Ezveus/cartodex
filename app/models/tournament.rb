@@ -45,35 +45,50 @@ class Tournament < ApplicationRecord
     "other" => "Other"
   }.freeze
 
-  # Indicative Championship Point payouts by placement, per tournament tier.
-  # These are approximate reference values (official grids vary by season,
-  # exact attendance and age division) meant to pre-fill the CP field — the
-  # user can always override them. League Challenges and informal events
-  # award no CP; League Cups, Regionals/Specials, Internationals and Worlds do.
+  # Championship Point payouts, per Play! Pokémon season and tournament tier, each band written
+  # as [placements, points, kicker]. Below 1st place a band pays only when the player's *age
+  # division* holds at least `kicker` players — without the kicker any table answers "6th = 8 CP"
+  # for a 12-player division, which pays nothing. Keyed on the season because the tables change
+  # every season and an event from last season must keep last season's answer
+  # (#season_year, the TournamentProfile rule).
   #
-  # Read by TournamentEntry#suggested_championship_points: the grid is keyed on the event's
-  # tier, the placement it is looked up with belongs to the participation.
-  CP_REFERENCE = {
-    "league_challenge" => [ [ 1..Float::INFINITY, 0 ] ],
-    "league_cup" => [
-      [ 1..1, 50 ], [ 2..2, 40 ], [ 3..4, 30 ], [ 5..8, 20 ], [ 9..16, 10 ], [ 17..Float::INFINITY, 0 ]
-    ],
-    "regional" => [
-      [ 1..1, 350 ], [ 2..2, 325 ], [ 3..4, 300 ], [ 5..8, 280 ], [ 9..16, 200 ],
-      [ 17..32, 160 ], [ 33..64, 120 ], [ 65..128, 100 ], [ 129..256, 60 ], [ 257..Float::INFINITY, 0 ]
-    ],
-    "international" => [
-      [ 1..1, 500 ], [ 2..2, 460 ], [ 3..4, 420 ], [ 5..8, 380 ], [ 9..16, 300 ],
-      [ 17..32, 220 ], [ 33..64, 160 ], [ 65..128, 120 ], [ 129..256, 80 ], [ 257..Float::INFINITY, 40 ]
-    ],
-    "worlds" => [
-      [ 1..1, 600 ], [ 2..2, 550 ], [ 3..4, 500 ], [ 5..8, 450 ], [ 9..16, 350 ],
-      [ 17..32, 250 ], [ 33..64, 180 ], [ 65..Float::INFINITY, 100 ]
-    ],
-    "other" => [ [ 1..Float::INFINITY, 0 ] ]
+  # No source, no suggestion: a (season, tier) pair absent from here answers nil, never a guess,
+  # which is today every Regional, International, Worlds and `other` event and every event before
+  # 2026-09-01. Filling a gap (#273) is a data-only change — add the rows, nothing reads them by
+  # name. Source: https://championships.pokemon.com/en-us/about/league-challenges-and-league-cup,
+  # confirmed 2026-11-29.
+  #
+  # Read by #championship_points_for and #paid_depth_for.
+  CP_GRIDS = {
+    2027 => {
+      "league_challenge" => [
+        [ 1..1, 15, 0 ], [ 2..2, 12, 4 ], [ 3..4, 10, 8 ], [ 5..8, 8, 14 ], [ 9..16, 6, 25 ],
+        [ 17..32, 4, 48 ]
+      ],
+      "league_cup" => [
+        [ 1..1, 50, 0 ], [ 2..2, 40, 4 ], [ 3..4, 32, 8 ], [ 5..8, 25, 17 ], [ 9..16, 20, 48 ],
+        [ 17..32, 16, 80 ], [ 33..64, 13, 128 ]
+      ]
+    }
   }.freeze
 
-  # Standard Play! Pokémon top cut size by attendance (indicative only).
+  # Official Swiss rounds by division field. Printed for the two league tiers only: the larger
+  # events run their own structure, which nothing here has sourced (#273).
+  SWISS_ROUNDS = [
+    [ 4..8, 3 ], [ 9..12, 4 ], [ 13..20, 5 ], [ 21..32, 5 ], [ 33..64, 6 ], [ 65..128, 7 ],
+    [ 129..226, 8 ]
+  ].freeze
+  SWISS_ROUND_TIERS = %w[league_challenge league_cup].freeze
+
+  # One player's field size, resolved: `division` names the event's column it was read from
+  # ("masters"), or is nil when the number is the participation's own fallback count. Built by
+  # #division_field_for and TournamentEntry#division_field.
+  DivisionField = Data.define(:count, :division) do
+    def from_event? = !division.nil?
+  end
+
+  # Standard Play! Pokémon top cut size by division field (indicative only, unverified: #273).
+  # Never read for a League Challenge, which is Swiss only — see #top_cut_for.
   TOP_CUT_BANDS = [
     [ 1..8, nil ],
     [ 9..16, 4 ],
@@ -147,6 +162,73 @@ class Tournament < ApplicationRecord
   def participant_count_for(division)
     column = DIVISION_COUNT_COLUMNS[division.to_s]
     column && public_send(column)
+  end
+
+  # The Play! Pokémon season this event belongs to, named after the year it ends in.
+  def season_year
+    TournamentProfile.current_season_year(date)
+  end
+
+  # This event's CP table, or nil when nobody has sourced one for its (season, tier).
+  def cp_grid
+    return if date.nil?
+
+    CP_GRIDS.dig(season_year, tier)
+  end
+
+  # The CP a placement earns in a division of `field` players. nil when there is no grid, or
+  # when the answer depends on a field nobody knows. A placement is itself a lower bound of its
+  # field, so a kicker no higher than the placement is met whatever the field — 1st place, whose
+  # kicker is 0, is the one such band in the 2027 tables. A kicker not met pays 0, never the
+  # band's points, and a placement below the last band pays 0 whatever the field.
+  def championship_points_for(placement, field)
+    grid = cp_grid
+    return if grid.nil? || placement.blank?
+
+    _range, points, kicker = grid.find { |range, _points, _kicker| range.cover?(placement) }
+    return 0 if points.nil?
+
+    known = field || placement
+    return points if known >= kicker
+    return 0 if field
+
+    nil
+  end
+
+  # The last placement still paid in a division of `field` players: the end of the deepest band
+  # whose kicker the field meets. nil without a grid or a field.
+  def paid_depth_for(field)
+    grid = cp_grid
+    return if grid.nil? || field.nil?
+
+    grid.select { |_range, _points, kicker| field >= kicker }.map { |range, _points, _kicker| range.end }.max
+  end
+
+  # Swiss rounds for a division of `field` players, at a league tier only; nil outside the
+  # official table's 4–226.
+  def swiss_rounds_for(field)
+    return if field.nil? || SWISS_ROUND_TIERS.exclude?(tier)
+
+    SWISS_ROUNDS.find { |range, _rounds| range.cover?(field) }&.last
+  end
+
+  # Indicative top cut for a division of `field` players. A League Challenge has none whatever
+  # its field.
+  def top_cut_for(field)
+    return if field.nil? || tier_league_challenge?
+
+    TOP_CUT_BANDS.find { |range, _cut| range.cover?(field) }&.last
+  end
+
+  # The field this event recorded for `profile`'s age division, or nil when it cannot say: no
+  # profile, a profile with no date of birth, or a division whose size nobody typed in. The
+  # division is asked on the event's date, not today's — it is fixed for a whole season.
+  def division_field_for(profile)
+    return if profile.nil? || date.nil?
+
+    division = profile.division(on: date)&.to_s
+    count = division && participant_count_for(division)
+    count && DivisionField.new(count:, division:)
   end
 
   private

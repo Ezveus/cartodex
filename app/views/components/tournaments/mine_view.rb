@@ -48,7 +48,9 @@ module Tournaments
       return "—" if entry.placement.blank?
 
       label = "##{entry.placement}"
-      label += " / #{entry.participant_count}" if entry.participant_count.present?
+      # The resolved field, not the stored column: the event's division size wins (#272).
+      field = entry.field_size
+      label += " / #{field}" if field
       label
     end
   end

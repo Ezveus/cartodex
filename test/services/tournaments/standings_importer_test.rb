@@ -304,7 +304,7 @@ class Tournaments::StandingsImporterTest < ActiveSupport::TestCase
     # The leaderboard prints the field size on every row; the paper source publishes none, which is
     # why this is the first participant count anything in this app has ever written.
     assert_equal 197, tournament.open_participant_count
-    # "other" whatever the name says, and never a guess: CP_REFERENCE would otherwise offer
+    # "other" whatever the name says, and never a guess: CP_GRIDS would otherwise be asked for
     # championship points for an online event.
     assert_equal "other", tournament.tier
     assert_equal standard_pools(:twm_por), tournament.standard_pool

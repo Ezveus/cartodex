@@ -35,8 +35,8 @@ filed as Masters.
 are written.** `archetype_id` is `NOT NULL` on a standing and a deck-results page *is* one
 archetype, so the admin picks it once; nothing is detected and no archetype is created (detection
 still tags the *deck*, never the standing). `tournaments.tier` defaults to `regional` in the
-schema, which would file Worlds as a Regional and then hand a claimant 350 CP instead of 600
-through `CP_REFERENCE` — so it is derived from the name by a pattern table and printed per event in
+schema, which would file Worlds as a Regional and read a claimant's CP suggestion and structure
+from the wrong tier of `CP_GRIDS` — so it is derived from the name by a pattern table and printed per event in
 the preview. Limitless's `standard-jp` becomes format `other` with `other_format_name`
 `"Standard (JP)"`: writing it as `standard` would force a western `StandardPool` onto a Japanese
 event, the same lie a missing pool is refused for. (The decklists are safe either way — Limitless
@@ -199,7 +199,7 @@ anchored to the previous pool, into a sample whose other lists could not legally
 It must resolve to **exactly one** pool or the run is blocked, because the UNIQUE key is the bound
 *pair* and a rotation landing between two releases leaves two pools sharing a last set. The tier is
 likewise **forced** to `other` rather than guessed: online names are arbitrary, and one containing
-"Regional" would be filed as a Regional and offered Championship Points through `CP_REFERENCE`.
+"Regional" would be filed as a Regional and its Championship Points looked up in `CP_GRIDS`.
 
 **`tournaments.online` is catalogued but not listed**, through a `Tournament.catalogued` scope read
 by `TournamentsController#index` and `Search::Global` — one archetype's leaderboard is 20 events and

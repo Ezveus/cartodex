@@ -37,8 +37,8 @@ module Tournaments
         div(class: "tournament-details") do
           detail_row("Deck") { link_to(@entry.deck.name, deck_path(@entry.deck)) }
           detail_row("Tournament profile") { @entry.tournament_profile&.player_name || "—" }
-          detail_row("Participants") { @entry.participant_count || "—" }
-          detail_row("Top cut (indicative)") { top_cut_text }
+          detail_row("Participants") { field_summary&.field_label || "—" }
+          detail_row("Structure (indicative)") { field_summary&.structure || "—" }
           detail_row("Final placement") { placement_text }
           detail_row("Championship Points") { cp_text }
         end
@@ -46,16 +46,17 @@ module Tournaments
 
       def placement_text
         return "—" if @entry.placement.blank?
-        return "##{@entry.placement}" if @entry.participant_count.blank?
+        return "##{@entry.placement}" if @entry.field_size.nil?
 
-        "##{@entry.placement} / #{@entry.participant_count}"
+        "##{@entry.placement} / #{@entry.field_size}"
       end
 
-      def top_cut_text
-        cut = @entry.standard_top_cut
-        return "—" if @entry.participant_count.blank?
+      # The resolved field (TournamentEntry#division_field), worded; nil when nobody knows it.
+      def field_summary
+        return @field_summary if defined?(@field_summary)
 
-        cut ? "Top #{cut}" : "No top cut"
+        field = @entry.division_field
+        @field_summary = field && FieldSummary.new(tournament: @tournament, field: field)
       end
 
       def cp_text
