@@ -58,7 +58,7 @@ field 121, 7 rounds, CP paid down to 32nd):
   `(paid_depth − at_least(w)) / players_at(w − 1)`, in [0, 1) by construction — 13.9 % of 4-3
   records at Stuttgart, printed "about 14 %", and "less than 1 %" under one per cent (League
   Challenge 220: 0.42 %). That is the issue's "5-2 in, 4-2-1 borderline, 4-3 almost always out".
-- **No room below the line.** On 8 of the official (tier, field) pairs the line's bracket fills the
+- **No room below the line.** On 7 of the 446 official (tier, field) pairs (League Challenge 4, 8, 16, 32; League Cup 4, 8, 128) the line's bracket fills the
   paid places exactly (League Challenge 16: 3-2 is 4th–8th of 8 paid). A total under the line then
   ranks behind every paid place, so nothing is borderline and the page says "Nothing below it is
   paid" instead of "about 0 %" beside a borderline band (found by the truthfulness review).
