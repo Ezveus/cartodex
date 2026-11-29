@@ -57,6 +57,18 @@ module Tournaments
       assert_equal [ 2, 5 ], swiss.safe_placements
     end
 
+    test "the bracket below the line is partly paid, never out, while any of it is: 96 % at a 48-player League Cup" do
+      # League Cup 48: 6 rounds, paid to 16th (kicker 48 met, 80 not). 5-1 is 2nd–5th; at least 4
+      # wins is 16.5 players, so the 4-2 bracket misses the paid places by half a player.
+      swiss = SwissProjection.new(field: 48, rounds: 6, paid_depth: 16)
+
+      assert_equal 5, swiss.safe_wins
+      assert_equal Rational(43, 45), swiss.paid_share_below
+      assert_equal :partly, swiss.standing(12)
+      assert_equal :borderline, swiss.standing(13)
+      assert_equal :out, swiss.standing(11)
+    end
+
     test "a half on the line's upper boundary rounds up too: League Challenge 4 reads 2nd" do
       # 4 players, 3 rounds, paid to 2nd: 3-0 is half a player, so 2-1 starts at 2nd, not 1st.
       swiss = SwissProjection.new(field: 4, rounds: 3, paid_depth: 2)
@@ -75,6 +87,7 @@ module Tournaments
       assert_equal :in, swiss.standing(9)
       assert_equal :out, swiss.standing(8)
       assert_equal :out, swiss.standing(7)
+      assert_equal :out, swiss.standing(6) # 2-3: its bracket is not paid at all
       assert stuttgart.room_below_line?
     end
 
@@ -116,7 +129,8 @@ module Tournaments
       assert_equal :in, swiss.standing(21)          # 7-0
       assert_equal :borderline, swiss.standing(14)  # 4-1-2
       assert_equal :borderline, swiss.standing(13)  # 4-2-1
-      assert_equal :out, swiss.standing(12)         # 4-3
+      assert_equal :partly, swiss.standing(12)      # 4-3, 14 % of its bracket paid
+      assert_equal :out, swiss.standing(11)         # 3-2-2, behind the whole 4-3 bracket
       assert_equal :out, swiss.standing(0)
     end
 

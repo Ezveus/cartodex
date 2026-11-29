@@ -32,6 +32,13 @@ module Tournaments
       assert_select ".tournament-projection-chance", text: "10.9 %"
       assert_select cell, text: /\A10\.9 % at a 50 % match win rate/
       assert_select "input[name=win_rate][value='50'][min='1'][max='99'][step='1']"
+      # One block in the cell: below 768px a .data-table-cell is a space-between flex row, and three
+      # children there were laid out as three columns.
+      assert_select cell do |cells|
+        chance_cell = cells.find { |node| node.at_css(".tournament-projection-chance") }
+        assert_equal [ "tournament-projection-chance-block" ], chance_cell.element_children.map { |child| child["class"] }
+        assert chance_cell.at_css(".tournament-projection-chance-block > form.tournament-projection-form")
+      end
     end
 
     test "the win rate is a GET parameter of the page" do
@@ -151,14 +158,14 @@ module Tournaments
 
       get tournament_entry_path(entry.tournament, entry)
 
-      assert_select cell, text: "Out of reach: 5 wins needed, 4 rounds left. Winning every one of them makes 12 pts, out."
+      assert_select cell, text: "Out of reach: 5 wins needed, 4 rounds left. Winning every one of them makes 12 pts, about 14 % of its bracket paid."
       assert_select ".tournament-projection .form-hint", text: "1 result past round 7 is not a Swiss round and not counted."
       assert_select ".tournament-projection-chance", count: 0
 
       (4..7).each { |round| result(entry, round, "win") }
       get tournament_entry_path(entry.tournament, entry)
       assert_select cell, text: "4-3-0 (12 pts), after round 7"
-      assert_select cell, text: "Swiss complete: 12 pts, out."
+      assert_select cell, text: "Swiss complete: 12 pts, about 14 % of its bracket paid."
     end
 
     test "out of reach is not the end while a borderline total is still possible" do
@@ -229,6 +236,17 @@ module Tournaments
       get tournament_entry_path(entry.tournament, entry)
 
       assert_select cell, text: "6-2 (18 pts), around 9th–32nd. 16–17 pts is borderline; 5-3 (15 pts) is paid for less than 1 % of its bracket."
+    end
+
+    test "a 48-player League Cup: a 4-2 out of reach of the line is 96 % paid, not out" do
+      entry = entry_at(league_challenge(tier: "league_cup"), participant_count: 48)
+      result(entry, 1, "loss")
+      result(entry, 2, "loss")
+
+      get tournament_entry_path(entry.tournament, entry)
+
+      assert_select cell, text: "Out of reach: 5 wins needed, 4 rounds left. Winning every one of them makes 12 pts, " \
+                                "about 96 % of its bracket paid."
     end
 
     private

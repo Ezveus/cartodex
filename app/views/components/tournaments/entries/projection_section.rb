@@ -76,9 +76,7 @@ module Tournaments
         record = "#{swiss_record(below)} (#{pts(below * SwissProjection::WIN_POINTS)})"
         return "Nothing below it is paid: #{record} ranks behind every place the line fills." unless @swiss.room_below_line?
 
-        percent = @swiss.paid_share_below * 100
-        share = percent < 1 ? "less than 1 %" : "about #{percent.round} %"
-        "#{@swiss.safe_points - 2}–#{pts(@swiss.safe_points - 1)} is borderline; #{record} is paid for #{share} of its bracket."
+        "#{@swiss.safe_points - 2}–#{pts(@swiss.safe_points - 1)} is borderline; #{record} is paid for #{share_text} of its bracket."
       end
 
       def record_text
@@ -124,7 +122,7 @@ module Tournaments
       def chance
         div(class: "tournament-projection-chance-block") do
           div do
-            strong(class: "tournament-projection-chance") { Kernel.format("%.1f %%", @projection.probability * 100) }
+            strong(class: "tournament-projection-chance") { percent(@projection.probability) }
             plain " at a #{@projection.win_rate} % match win rate"
           end
           win_rate_form
@@ -152,7 +150,26 @@ module Tournaments
       def swiss_record(wins) = "#{wins}-#{@swiss.rounds - wins}"
 
       def standing_word(points)
-        { in: "in", borderline: "borderline", out: "out" }.fetch(@swiss.standing(points))
+        case @swiss.standing(points)
+        when :in then "in"
+        when :borderline then "borderline"
+        when :partly then "#{share_text} of its bracket paid"
+        else "out"
+        end
+      end
+
+      # "about 14 %", "less than 1 %" — the paid share of the bracket just below the line.
+      # One decimal, except that a chance which is neither certain nor nil never reads 100.0 % or 0.0 %.
+      def percent(probability)
+        return "> 99.9 %" if probability < 1 && probability > Rational(999, 1000)
+        return "< 0.1 %" if probability.positive? && probability < Rational(1, 1000)
+
+        Kernel.format("%.1f %%", probability * 100)
+      end
+
+      def share_text
+        percent = @swiss.paid_share_below * 100
+        percent < 1 ? "less than 1 %" : "about #{percent.round} %"
       end
 
       def pts(points) = "#{points} pts"

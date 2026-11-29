@@ -106,11 +106,15 @@ module Tournaments
 
     # A final Swiss total, read against the line: at or above it `:in`; strictly between it and the
     # bracket below `:borderline` (4-2-1 at Stuttgart) while a paid place is left below the line;
-    # otherwise `:out`. No line at all (safe_wins nil) is `:out` for every total.
+    # exactly that bracket's total `:partly` while some of it is paid (4-3 at Stuttgart, 14 %; 4-2
+    # at a 48-player League Cup, 96 % — calling that "out" beside "96 % paid" contradicted the
+    # page); otherwise `:out`. No line at all (safe_wins nil) is `:out` for every total.
     def standing(points)
       return :out if safe_points.nil?
       return :in if points >= safe_points
-      return :borderline if points > safe_points - WIN_POINTS && room_below_line?
+      return :out unless room_below_line?
+      return :borderline if points > safe_points - WIN_POINTS
+      return :partly if points == safe_points - WIN_POINTS
 
       :out
     end

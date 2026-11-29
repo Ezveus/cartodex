@@ -49,8 +49,12 @@ field 121, 7 rounds, CP paid down to 32nd):
 - The safe bracket lands around `round(at_least(w + 1)) + 1` to `round(at_least(w))`: 9th–27th.
 - **Standing of a final points total P**: `in` when `P ≥ safe points`; `borderline` when it lies
   strictly between the safe bracket and the one below (`3(w − 1) < P < 3w`, e.g. 4-2-1 = 13) **and**
-  a paid place is left below the line's bracket (`at_least(w) < paid_depth`); `out` otherwise. The
-  bracket just below is paid only in part, and the page says by how much:
+  a paid place is left below the line's bracket (`at_least(w) < paid_depth`); `partly` for exactly
+  the bracket below's total (`3(w − 1)`) under the same condition, printed with its paid share
+  ("12 pts, about 14 % of its bracket paid"); `out` otherwise. `partly` exists because the
+  adversarial review found the page calling a 48-player League Cup's 4-2 "out" beside "paid for
+  about 96 % of its bracket" — 151 of the 446 official (tier, field) pairs pay more than half of
+  that bracket. The bracket just below is paid only in part, and the page says by how much:
   `(paid_depth − at_least(w)) / players_at(w − 1)`, in [0, 1) by construction — 13.9 % of 4-3
   records at Stuttgart, printed "about 14 %", and "less than 1 %" under one per cent (League
   Challenge 220: 0.42 %). That is the issue's "5-2 in, 4-2-1 borderline, 4-3 almost always out".
@@ -115,9 +119,12 @@ value across a reload.
 
 1. **The line** — chosen: safe = fewest wins whose whole bracket is paid; totals between brackets
    borderline; the straddling bracket `out` with its paid share printed. Stuttgart: 5-2 in, 4-2-1
-   borderline, 4-3 out (13.9 % paid). Alternatives: (b) a record is in when the middle of its
+   borderline, 4-3 partly paid (13.9 %). The chance is computed for the line only: at a 48-player
+   League Cup at 1-1 it reads 6.3 % (4 wins in 4) while the 4-2 bracket, 96 % paid, needs 3 wins in
+   4 (31.3 %). Alternatives: (b) a record is in when the middle of its
    bracket is paid — same answer at Stuttgart (4-3's middle is 44th), differs when the straddling
-   bracket is more than half paid; (c) in when any part of its bracket is paid — 4-3 becomes "in"
+   bracket is more than half paid (151 of 446 official pairs; League Cup 48: the line drops to 4-2
+   and the 1-1 chance to 31.3 %); (c) in when any part of its bracket is paid — 4-3 becomes "in"
    and the target drops to 4 wins in 6 (P = 34.4 % at 50 %), contradicting the issue.
 2. **A gap in the rounds** — chosen: refuse "what remains", naming the rounds. Alternatives: (b) a
    missing round counts as a loss (rounds 1 L and 3 W → 3 pts after 3 rounds, 4 wins needed in 4);
