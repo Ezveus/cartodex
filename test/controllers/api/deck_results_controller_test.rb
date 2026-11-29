@@ -123,7 +123,7 @@ class Api::DeckResultsControllerTest < ActionDispatch::IntegrationTest
     entry = @user.tournament_entries.create!(tournament: tournaments(:two), deck: @deck, deck_version: v1)
 
     assert_no_difference -> { DeckVersion.count } do
-      post deck_results_path, params: { deck_result: { result: "win", tournament_entry_id: entry.id } }, as: :json
+      post deck_results_path, params: { deck_result: { result: "win", tournament_entry_id: entry.id, round: 1 } }, as: :json
     end
 
     assert_response :created

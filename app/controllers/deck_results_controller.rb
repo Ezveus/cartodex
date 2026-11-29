@@ -54,6 +54,6 @@ class DeckResultsController < ApplicationController
   # takes its participation's version, whatever the select posted.
   def result_params
     params.require(:deck_result).permit(:result, :archetype_id, :notes, :played_at, :match_format, :score,
-      :tournament_entry_id, :deck_version_id)
+      :tournament_entry_id, :round, :deck_version_id)
   end
 end

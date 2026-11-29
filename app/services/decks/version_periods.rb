@@ -29,11 +29,15 @@ module Decks
 
     # played_at is a datetime: read in the application's zone, the day a Paris player sees on the
     # clock, not the UTC one it is stored in.
+    #
+    # A bye dates the period (it was a round played with this list) but is not counted: the count is
+    # printed as "N matches", and a bye is not a match.
     def result_spans
       played_at = DeckResult.type_for_attribute(:played_at)
 
       DeckResult.where(deck_version_id: @ids).group(:deck_version_id)
-        .pluck(:deck_version_id, Arel.sql("MIN(deck_results.played_at)"), Arel.sql("MAX(deck_results.played_at)"), Arel.sql("COUNT(*)"))
+        .pluck(:deck_version_id, Arel.sql("MIN(deck_results.played_at)"), Arel.sql("MAX(deck_results.played_at)"),
+          Arel.sql("COUNT(CASE WHEN deck_results.result = '#{DeckResult::BYE}' THEN NULL ELSE 1 END)"))
         .map { |id, first, last, count| [ id, to_date(played_at, first), to_date(played_at, last), count ] }
     end
 

@@ -156,7 +156,7 @@ module Tournaments
     end
 
     test "detach_result clears the participation from a linked result" do
-      result = @deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: @entry)
+      result = @deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: @entry, round: 1)
 
       delete detach_result_tournament_entry_path(@tournament, @entry), params: { deck_result_id: result.id }
 
@@ -241,7 +241,7 @@ module Tournaments
     end
 
     test "update moves the participation and its results to another version" do
-      result = @deck.deck_results.create!(result: "win", tournament_entry: @entry)
+      result = @deck.deck_results.create!(result: "win", tournament_entry: @entry, round: 1)
       v2 = Decks::VersionSnapshot.call(@deck)
 
       patch tournament_entry_path(@tournament, @entry), params: {

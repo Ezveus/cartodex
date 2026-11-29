@@ -111,7 +111,7 @@ class TournamentEntryTest < ActiveSupport::TestCase
   # the update succeeds and every attached result silently becomes invalid.
   test "refuses to change deck while matches are attached to the entry" do
     entry = tournament_entries(:one)
-    entry.deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: entry)
+    entry.deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: entry, round: 1)
     other_deck = Deck.create!(user: users(:one), name: "Other Deck", standard_pool: standard_pools(:twm_por))
 
     assert_not entry.update(deck: other_deck, deck_version: deck_version_for(other_deck))
@@ -154,7 +154,7 @@ class TournamentEntryTest < ActiveSupport::TestCase
 
   test "destroying an entry leaves its matches and its event alone" do
     entry = tournament_entries(:one)
-    result = entry.deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: entry)
+    result = entry.deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: entry, round: 1)
 
     assert_no_difference -> { Tournament.count } do
       assert_difference -> { DeckResult.count }, 0 do
@@ -207,7 +207,7 @@ class TournamentEntryTest < ActiveSupport::TestCase
   # Results inherit their participation's version, so moving the participation moves them.
   test "moving an entry to another version moves its results with it" do
     entry = tournament_entries(:one)
-    results = 2.times.map { entry.deck.deck_results.create!(result: "win", tournament_entry: entry) }
+    results = 2.times.map { |i| entry.deck.deck_results.create!(result: "win", tournament_entry: entry, round: i + 1) }
     v2 = Decks::VersionSnapshot.call(entry.deck)
 
     assert entry.update(deck_version: v2), entry.errors.full_messages.to_sentence
@@ -217,7 +217,7 @@ class TournamentEntryTest < ActiveSupport::TestCase
 
   test "an invalid entry update leaves its results on their version" do
     entry = tournament_entries(:one)
-    result = entry.deck.deck_results.create!(result: "win", tournament_entry: entry)
+    result = entry.deck.deck_results.create!(result: "win", tournament_entry: entry, round: 1)
     v2 = Decks::VersionSnapshot.call(entry.deck)
 
     assert_not entry.update(deck_version: v2, placement: 600)

@@ -8,7 +8,9 @@ class TournamentEntry < ApplicationRecord
   # Which list was played here. Required: Tournaments::EntriesController resolves it through
   # Decks::VersionResolver, and the entry's results inherit it (DeckResult#inherit_entry_version).
   belongs_to :deck_version
-  has_many :deck_results, dependent: :nullify
+  # No `dependent:` — release_results below does what :nullify did, and what it could not: a
+  # detached result loses its round, and a bye, which exists only inside a participation, goes.
+  has_many :deck_results
   # :nullify, not :destroy — the opposite call from Tournament#standings, and for the reason the
   # two tables are separate at all: deleting my private participation must not erase a public row
   # other members read, only unlink it.
@@ -31,6 +33,7 @@ class TournamentEntry < ApplicationRecord
   # after_update runs inside the save's transaction, so an entry and its results move together
   # or not at all. saved_change_to_*, not *_changed?: the latter is already false here.
   after_update :move_results_to_version, if: :saved_change_to_deck_version_id?
+  before_destroy :release_results
 
   # The label both tournament pickers print — Decks::ResultModal and DeckResults::EditView —
   # kept here rather than in either of them for the reason Card#printing_label is: two callers
@@ -88,6 +91,15 @@ class TournamentEntry < ApplicationRecord
   # is exactly what their entry's now is, which is the invariant version_matches_entry states.
   def move_results_to_version
     deck_results.update_all(deck_version_id: deck_version_id)
+  end
+
+  # Inside the destroy's transaction. update_all and delete_all skip DeckResult's callbacks; the
+  # CHECKs deck_results_round_within_participation and deck_results_bye_within_participation are
+  # what refuse a version of this that forgets the round or the byes. The bye's deck is touched by
+  # nothing here: deleting a participation is not working on the deck.
+  def release_results
+    deck_results.where(result: DeckResult::BYE).delete_all
+    deck_results.update_all(tournament_entry_id: nil, round: nil)
   end
 
   def deck_belongs_to_user

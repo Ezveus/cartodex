@@ -17,7 +17,8 @@ class DeckVersionsController < ApplicationController
     @drift = Decks::VersionDrift.call(@deck)
 
     ids = @versions.map(&:id)
-    @result_counts = ids.index_with { DeckResult::RESULTS.index_with(0) }
+    # Games only, the W / L / D / T column: a bye is not a game played.
+    @result_counts = ids.index_with { DeckResult::GAME_RESULTS.index_with(0) }
     DeckResult.where(deck_version_id: ids).group(:deck_version_id, :result).count
       .each { |(version_id, result), count| @result_counts[version_id][result] = count if @result_counts[version_id].key?(result) }
     @entry_counts = TournamentEntry.where(deck_version_id: ids).group(:deck_version_id).count

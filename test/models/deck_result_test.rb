@@ -91,7 +91,7 @@ class DeckResultTest < ActiveSupport::TestCase
     entry = tournament_entries(:one)
     assert_equal v1, entry.deck_version, "sanity: the fixture entry is on v1"
 
-    result = @deck.deck_results.create!(result: "win", tournament_entry: entry, deck_version: v2)
+    result = @deck.deck_results.create!(result: "win", tournament_entry: entry, round: 1, deck_version: v2)
 
     assert_equal v1, result.reload.deck_version
   end

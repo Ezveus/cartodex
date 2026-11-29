@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_25_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
   create_table "abilities", force: :cascade do |t|
     t.integer "card_id", null: false
     t.datetime "created_at", null: false
@@ -157,13 +157,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_25_090000) do
     t.text "notes"
     t.datetime "played_at"
     t.string "result"
+    t.integer "round"
     t.string "score"
     t.integer "tournament_entry_id"
     t.datetime "updated_at", null: false
     t.index ["archetype_id"], name: "index_deck_results_on_archetype_id"
     t.index ["deck_id"], name: "index_deck_results_on_deck_id"
     t.index ["deck_version_id"], name: "index_deck_results_on_deck_version_id"
+    t.index ["tournament_entry_id", "round"], name: "index_deck_results_on_tournament_entry_id_and_round", unique: true, where: "tournament_entry_id IS NOT NULL AND round IS NOT NULL"
     t.index ["tournament_entry_id"], name: "index_deck_results_on_tournament_entry_id"
+    t.check_constraint "result <> 'bye' OR tournament_entry_id IS NOT NULL", name: "deck_results_bye_within_participation"
+    t.check_constraint "(tournament_entry_id IS NULL AND round IS NULL) OR (tournament_entry_id IS NOT NULL AND round > 0)", name: "deck_results_round_within_participation"
   end
 
   create_table "deck_version_cards", force: :cascade do |t|

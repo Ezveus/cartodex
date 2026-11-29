@@ -132,7 +132,7 @@ class DeckResultsControllerTest < ActionDispatch::IntegrationTest
   # The participation says which list was played; the version select cannot overrule it.
   test "a result attached to a participation keeps the participation's version" do
     sign_in @user
-    @result.update!(tournament_entry: tournament_entries(:one))
+    @result.update!(tournament_entry: tournament_entries(:one), round: 1)
     v2 = Decks::VersionSnapshot.call(@deck)
 
     patch deck_deck_result_path(@deck, @result), params: { deck_result: { deck_version_id: v2.id } }
