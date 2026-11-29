@@ -150,10 +150,12 @@ module Tournaments
 
       # About the input, which is the fallback: what the stored count means at this event's tier.
       def fallback_hint
+        generic = "Your age division's field. Asked only when the event does not record it."
         count = @entry.participant_count
-        return "Your age division's field. Asked only when the event does not record it." if count.blank?
+        return generic if count.blank?
 
-        FieldSummary.new(tournament: @tournament, field: Tournament::DivisionField.new(count: count, division: nil)).structure
+        # Empty at a tier and season nobody sourced a structure or a CP table for.
+        FieldSummary.new(tournament: @tournament, field: Tournament::DivisionField.new(count: count, division: nil)).structure.presence || generic
       end
 
       def cp_hint

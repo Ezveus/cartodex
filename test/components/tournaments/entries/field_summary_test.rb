@@ -17,12 +17,51 @@ module Tournaments
         assert_equal "No top cut. CP paid down to 1st.", summary(tier: "league_challenge", count: 3).structure
       end
 
-      test "a League Cup prints its indicative cut" do
-        assert_equal "7 Swiss rounds, Top 16 (indicative). CP paid down to 32nd.", summary(tier: "league_cup", count: 121).structure
+      test "a League Cup prints its handbook cut" do
+        assert_equal "7 Swiss rounds, top 8 (indicative). CP paid down to 32nd.", summary(tier: "league_cup", count: 121).structure
+        assert_equal "5 Swiss rounds, top 4 (indicative). CP paid down to 8th.", summary(tier: "league_cup", count: 20).structure
       end
 
-      test "a tier with no sourced CP table and no rounds prints the cut alone" do
-        assert_equal "Top 8 (indicative).", summary(tier: "regional", count: 50).structure
+      test "a 2027 Regional with a 700-player Masters field prints both phases and its asymmetrical cut" do
+        assert_equal "Masters field 700 (from the event) → 12 Swiss rounds (8 in phase one, phase two from 16 match points), " \
+          "top 8 (asymmetrical, at most 16). CP paid down to 256th.",
+          summary(tier: "regional", count: 700, division: "masters").sentence
+      end
+
+      test "a 2027 International prints the same two-phase structure as a Regional" do
+        assert_equal "Masters field 700 (from the event) → 12 Swiss rounds (8 in phase one, phase two from 16 match points), " \
+          "top 8 (asymmetrical, at most 16). CP paid down to 256th.",
+          summary(tier: "international", count: 700, division: "masters").sentence
+      end
+
+      test "a field below every structure table keeps the depth clause alone" do
+        %w[league_cup regional].each do |tier|
+          assert_equal "CP paid down to 1st.", summary(tier: tier, count: 3).structure, tier
+          assert_equal "Field 3 → CP paid down to 1st.", summary(tier: tier, count: 3).sentence, tier
+        end
+      end
+
+      # SWISS_ROUNDS (#272) is not keyed on season, the cut is: a 2025-season League Challenge
+      # still prints its rounds, and nothing about a cut it has no sourced structure for.
+      test "a 2025-season League Challenge prints its rounds alone" do
+        assert_equal "5 Swiss rounds.", summary(tier: "league_challenge", count: 20, date: Date.new(2025, 8, 31)).structure
+      end
+
+      test "a two-phase event below the phase-two line prints its rounds without phases" do
+        assert_equal "7 Swiss rounds, top 6 (asymmetrical, at most 16). CP paid down to 16th.",
+          summary(tier: "international", count: 50).structure
+        assert_equal "3 Swiss rounds, no top cut. CP paid down to 4th.", summary(tier: "regional", count: 8).structure
+      end
+
+      test "a 2026-season League Challenge reads its own season" do
+        assert_equal "5 Swiss rounds, no top cut. CP paid down to 8th.",
+          summary(tier: "league_challenge", count: 20, date: Date.new(2026, 3, 1)).structure
+      end
+
+      test "an event nobody sourced a structure for says nothing about a cut" do
+        assert_equal "", summary(tier: "worlds", count: 300).structure
+        assert_equal "Masters field 300 (from the event)", summary(tier: "worlds", count: 300, division: "masters").sentence
+        assert_equal "", summary(tier: "regional", count: 200, date: Date.new(2025, 3, 1)).structure, "2025 season: no grid, no structure"
       end
 
       test "the participation's own count is labelled without a division" do

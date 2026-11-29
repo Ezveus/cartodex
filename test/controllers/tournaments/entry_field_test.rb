@@ -48,12 +48,26 @@ module Tournaments
     end
 
     test "an event of a season with no sourced table suggests nothing" do
-      entry = entry_at(league_challenge(date: Date.new(2026, 8, 31)), profile: nil, participant_count: nil, placement: 1)
+      entry = entry_at(league_challenge(date: Date.new(2025, 8, 31)), profile: nil, participant_count: nil, placement: 1)
 
       get tournament_entry_path(entry.tournament, entry)
 
       assert_select ".data-table-cell", text: "—", minimum: 1
       assert_select ".data-table-cell", text: /reference/, count: 0
+    end
+
+    test "an event with nothing sourced prints a dash for its structure and the generic count hint" do
+      worlds = Tournament.create!(name: "Worlds #{SecureRandom.hex(3)}", date: Date.new(2027, 8, 20), tier: "worlds", format: "expanded")
+      entry = entry_at(worlds, profile: nil, participant_count: 700, placement: 1)
+
+      get tournament_entry_path(worlds, entry)
+      assert_select ".data-table-row", text: /Structure \(indicative\)/ do
+        assert_select ".data-table-cell", text: "—"
+      end
+
+      get edit_tournament_entry_path(worlds, entry)
+      assert_select ".form-hint", text: "Your age division's field. Asked only when the event does not record it."
+      assert_select ".form-hint", text: "No sourced CP table for this event's season and tier — enter it by hand."
     end
 
     test "My tournaments prints the resolved field" do
@@ -110,7 +124,8 @@ module Tournaments
     end
 
     test "the form says when the event's season and tier have no sourced CP table" do
-      get edit_tournament_entry_path(@tournament, @entry) # a Regional
+      @tournament.update!(date: Date.new(2025, 3, 14)) # a Regional of the 2025 season: nothing sourced
+      get edit_tournament_entry_path(@tournament, @entry)
 
       assert_select ".form-hint", text: "No sourced CP table for this event's season and tier — enter it by hand."
     end
