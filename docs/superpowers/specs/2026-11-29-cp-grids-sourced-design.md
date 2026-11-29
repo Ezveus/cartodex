@@ -155,8 +155,9 @@ Methods (`#top_cut_for` keeps its signature):
 ### `Tournaments::Entries::FieldSummary#structure`
 
 - A two-phase event: "12 Swiss rounds (8 in phase one, phase two from 16 match points), top 8
-  (asymmetrical, at most 16). CP paid down to 256th." Below the phase-two line the parenthesis is
-  dropped.
+  (asymmetrical, at most 16). CP paid down to 256th." Below the phase-two line the rounds
+  parenthesis is dropped, and at a field of 16 or fewer so is the cap ("top 2 (asymmetrical)"),
+  which says nothing there.
 - A league tier: unchanged wording, rounds from `#swiss_rounds_for`.
 - The cut clause is printed only when `#top_cut_known?`; a tier or season with nothing sourced
   prints no cut clause rather than "no top cut". The rounds clause still follows #272's

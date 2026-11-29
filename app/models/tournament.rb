@@ -116,8 +116,11 @@ class Tournament < ApplicationRecord
     }
   }.freeze
 
-  # Official Swiss rounds by division field. Printed for the two league tiers only: the larger
-  # events run the two-phase structure below.
+  # Swiss rounds by division field, at the two league tiers only (#272); the larger events run the
+  # two-phase structure below. Not keyed on season. These rows are the handbook's League Cup table
+  # ("Variant #3", below) cut at 226: a League Challenge runs "Variant #2", which plays 4 rounds
+  # at 13–16 players rather than 5, and both variants go on to 9 and 10 rounds past 226. Left as is
+  # because #274 reads it; the owner decides (#273).
   SWISS_ROUNDS = [
     [ 4..8, 3 ], [ 9..12, 4 ], [ 13..20, 5 ], [ 21..32, 5 ], [ 33..64, 6 ], [ 65..128, 7 ],
     [ 129..226, 8 ]
@@ -313,7 +316,7 @@ class Tournament < ApplicationRecord
   # The two-phase Swiss structure of a Regional or International Championship for a division of
   # `field` players, or nil at any other tier, outside STRUCTURE_SEASONS or the table's 4–8192.
   def two_phase_structure_for(field)
-    return if field.nil? || !asymmetrical_top_cut? || !structure_sourced?
+    return if !asymmetrical_top_cut? || !structure_sourced?
 
     row = TWO_PHASE_STRUCTURE.find { |range, *| range.cover?(field) }
     row && TwoPhase.new(*row.drop(1))

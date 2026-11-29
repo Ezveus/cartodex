@@ -51,6 +51,9 @@ module Tournaments
         assert_equal "7 Swiss rounds, top 6 (asymmetrical, at most 16). CP paid down to 16th.",
           summary(tier: "international", count: 50).structure
         assert_equal "3 Swiss rounds, no top cut. CP paid down to 4th.", summary(tier: "regional", count: 8).structure
+        assert_equal "4 Swiss rounds, top 2 (asymmetrical). CP paid down to 4th.", summary(tier: "regional", count: 16).structure,
+          "a cap of 16 says nothing to a field of 16"
+        assert_equal "6 Swiss rounds, top 4 (asymmetrical, at most 16). CP paid down to 8th.", summary(tier: "regional", count: 17).structure
       end
 
       test "a 2026-season League Challenge reads its own season" do

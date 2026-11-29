@@ -57,7 +57,11 @@ module Tournaments
 
         cut = @tournament.top_cut_for(@field.count)
         return "no top cut" if cut.nil?
-        return "top #{cut} (asymmetrical, at most #{Tournament::ASYMMETRICAL_TOP_CUT_MAX})" if @tournament.asymmetrical_top_cut?
+        if @tournament.asymmetrical_top_cut?
+          # The cap says nothing to a field no larger than it.
+          cap = Tournament::ASYMMETRICAL_TOP_CUT_MAX
+          return @field.count > cap ? "top #{cut} (asymmetrical, at most #{cap})" : "top #{cut} (asymmetrical)"
+        end
 
         "top #{cut} (indicative)"
       end
