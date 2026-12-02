@@ -57,6 +57,43 @@ class DeckTest < ActiveSupport::TestCase
     end
   end
 
+  # --- a bye is not a game played -----------------------------------------------------------
+
+  test "result_counts counts the four game results and has no bye key" do
+    deck = decks(:one)
+    entry = tournament_entries(:one)
+    deck.deck_results.create!(result: "bye", tournament_entry: entry, round: 1)
+
+    counts = deck.result_counts(deck.deck_results.reload)
+
+    assert_equal DeckResult::GAME_RESULTS, counts.keys
+    assert_equal({ "win" => 1, "loss" => 0, "draw" => 0, "timeout" => 0 }, counts)
+  end
+
+  # Three wins and a loss is four decided games, one short of hot?; a bye counted as a win would
+  # make it five, and hot.
+  test "a bye moves neither the win rate nor hot?" do
+    deck = decks(:one)
+    entry = tournament_entries(:one)
+    2.times { deck.deck_results.create!(result: "win", deck_version: deck_versions(:one)) }
+    deck.deck_results.create!(result: "loss", deck_version: deck_versions(:one))
+    results = deck.deck_results.reload.to_a
+    before = [ deck.win_rate(results), deck.hot?(results) ]
+
+    deck.deck_results.create!(result: "bye", tournament_entry: entry, round: 1)
+    results = deck.deck_results.reload.to_a
+
+    assert_equal [ 0.75, false ], before
+    assert_equal before, [ deck.win_rate(results), deck.hot?(results) ]
+  end
+
+  test "archetype_breakdown opens no row for a bye" do
+    deck = decks(:one)
+    bye = deck.deck_results.create!(result: "bye", tournament_entry: tournament_entries(:one), round: 1)
+
+    assert_empty deck.archetype_breakdown([ bye ])
+  end
+
   test "defaults to the standard format and no support flags" do
     deck = Deck.new(user: users(:one), name: "Fresh")
 

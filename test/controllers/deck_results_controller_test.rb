@@ -132,13 +132,27 @@ class DeckResultsControllerTest < ActionDispatch::IntegrationTest
   # The participation says which list was played; the version select cannot overrule it.
   test "a result attached to a participation keeps the participation's version" do
     sign_in @user
-    @result.update!(tournament_entry: tournament_entries(:one))
+    @result.update!(tournament_entry: tournament_entries(:one), round: 1)
     v2 = Decks::VersionSnapshot.call(@deck)
 
     patch deck_deck_result_path(@deck, @result), params: { deck_result: { deck_version_id: v2.id } }
 
     assert_redirected_to deck_deck_results_path(@deck)
     assert_equal deck_versions(:one), @result.reload.deck_version
+  end
+
+  test "an update may attach a result to a participation at a round, and clearing the participation clears it" do
+    sign_in @user
+
+    patch deck_deck_result_path(@deck, @result),
+      params: { deck_result: { tournament_entry_id: tournament_entries(:one).id, round: 2 } }
+    assert_redirected_to deck_deck_results_path(@deck)
+    assert_equal [ tournament_entries(:one).id, 2 ], [ @result.reload.tournament_entry_id, @result.round ]
+
+    # The edit form hides the round field rather than removing it, so it still posts.
+    patch deck_deck_result_path(@deck, @result), params: { deck_result: { tournament_entry_id: "", round: 2 } }
+    assert_redirected_to deck_deck_results_path(@deck)
+    assert_equal [ nil, nil ], [ @result.reload.tournament_entry_id, @result.round ]
   end
 
   test "edit and a refused update hand the form every listed version's period" do

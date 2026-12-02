@@ -96,7 +96,7 @@ class PublicAccessTest < ActionDispatch::IntegrationTest
     attachable = decks(:one).deck_results.create!(result: "win", played_at: Time.current,
       deck_version: deck_versions(:one))
     attached = deck_results(:one)
-    attached.update!(tournament_entry: entry)
+    attached.update!(tournament_entry: entry, round: 1)
 
     post tournaments_path, params: { tournament: { name: "x", date: "2026-05-01" } }
     assert_redirected_to new_user_session_path

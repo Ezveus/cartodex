@@ -7,7 +7,8 @@ module Ui
       "win"       => "success",
       "loss"      => "danger",
       "draw"      => nil,
-      "timeout"   => "warning"
+      "timeout"   => "warning",
+      "bye"       => "neutral"
     }.freeze
 
     def initialize(status:, label: nil)

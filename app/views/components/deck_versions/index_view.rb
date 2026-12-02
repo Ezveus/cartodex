@@ -75,7 +75,7 @@ module DeckVersions
 
     def record(version)
       counts = @result_counts.fetch(version.id, {})
-      DeckResult::RESULTS.map { |r| counts.fetch(r, 0) }.join(" / ")
+      DeckResult::GAME_RESULTS.map { |r| counts.fetch(r, 0) }.join(" / ")
     end
 
     # Delete is offered on every row and refused by the server while anything is attached: the

@@ -12,6 +12,11 @@ module Tournaments
       authorize @entry
       @unassigned_results = @entry.deck.deck_results
         .where(tournament_entry_id: nil).order(played_at: :desc)
+      # Over the results set_entry preloads, so it costs no query; nil when there is nothing to
+      # project (#274). The win rate is the page's own GET parameter and is never stored.
+      @projection = Tournaments::EntryProjection.call(
+        entry: @entry, tournament: @tournament, today: Date.current, win_rate: params[:win_rate]
+      )
     end
 
     def new
@@ -54,18 +59,26 @@ module Tournaments
 
     def attach_results
       authorize @entry, :attach_results?
-      ids = Array(params[:deck_result_ids]).map(&:to_i)
-      # update_all skips DeckResult#inherit_entry_version, so the version is written here too.
-      @entry.deck.deck_results.where(id: ids, tournament_entry_id: nil)
-        .update_all(tournament_entry_id: @entry.id, deck_version_id: @entry.deck_version_id)
+      Tournaments::ResultAttacher.call(entry: @entry, result_ids: params[:deck_result_ids])
 
       redirect_to tournament_entry_path(@tournament, @entry), notice: "Results attached."
+    rescue Tournaments::ResultAttacher::RoundsExhausted
+      redirect_to tournament_entry_path(@tournament, @entry),
+        alert: "A participation holds at most #{DeckResult::MAX_ROUND} rounds: nothing was attached."
     end
 
     def detach_result
       authorize @entry, :detach_result?
-      @entry.deck_results.find(params[:deck_result_id]).update!(tournament_entry_id: nil)
+      result = @entry.deck_results.find(params[:deck_result_id])
+      # A bye has no meaning outside its participation, and the model refuses one there; the page
+      # offers Delete on a bye's row instead. Checked here so the refusal is a sentence, not a 500.
+      if result.bye?
+        return redirect_to tournament_entry_path(@tournament, @entry),
+          alert: "A bye only exists within its participation: delete it instead."
+      end
 
+      # The model clears the round with the participation.
+      result.update!(tournament_entry_id: nil)
       redirect_to tournament_entry_path(@tournament, @entry), notice: "Result detached."
     end
 
@@ -83,6 +96,9 @@ module Tournaments
       @entry = current_user.tournament_entries
         .includes(:deck, :tournament_profile, deck_results: :archetype)
         .find_by!(id: params[:id], tournament_id: @tournament.id)
+      # The very row the lookup was scoped by. TournamentEntry#division_field reads the event's
+      # division columns, and without this the entry would re-read the event a second time.
+      @entry.tournament = @tournament
     end
 
     def set_form_collections

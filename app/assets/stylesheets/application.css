@@ -75,6 +75,8 @@
   --loss: #DD3B3B;     --loss-bg: #FBE7E7;
   --draw: #6B7686;     --draw-bg: #ECEFF3;
   --timeout: #E08A1E;  --timeout-bg: #FBEFD9;
+  /* A bye is no game: a blue-grey that stays apart from draw's plain grey. */
+  --bye: #4F6D8F;      --bye-bg: #E6EDF5;
 
   /* — Elevation — */
   --e1: 0 1px 2px rgba(14, 19, 32, 0.06), 0 1px 3px rgba(14, 19, 32, 0.08);
@@ -1039,6 +1041,7 @@ textarea.form-input {
 .result-loss.active { background: var(--loss); border-color: var(--loss); }
 .result-draw.active { background: var(--draw); border-color: var(--draw); }
 .result-timeout.active { background: var(--timeout); border-color: var(--timeout); }
+.result-bye.active { background: var(--bye); border-color: var(--bye); }
 
 .result-type-btn:disabled {
   cursor: not-allowed;
@@ -3253,6 +3256,13 @@ textarea.form-input {
     flex: 1 1 40%;
   }
 
+  /* Two to a row, gap included, so a fifth result button (Bye) stays half width rather than
+     taking a row of its own at twice the size of the others. The score's game buttons sit in
+     their own rows and keep the rule above. */
+  .result-type-buttons > .result-type-btn {
+    flex: 0 1 calc(50% - 0.25rem);
+  }
+
   /* Auth */
   .auth-container {
     margin: 2rem 1rem;
@@ -4892,3 +4902,10 @@ select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
 
 .card-allocation-deck a { min-width: 0; overflow-wrap: anywhere; }
 .card-allocation-deck-count { flex-shrink: 0; color: var(--ink-500); }
+
+/* The participation's projection (#274): its own block between the entry's facts and its results,
+   and the win-rate form on one line that wraps at phone width. */
+.tournament-projection { margin-top: 1.5rem; }
+.tournament-projection-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.tournament-projection-form .form-label { margin-bottom: 0; }
+.tournament-projection-form .form-input { width: 6rem; padding: 0.4rem 0.5rem; }

@@ -239,6 +239,25 @@ class DeckVersionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to deck_versions_path(@deck)
   end
 
+  # --- byes (#275) ------------------------------------------------------------------------------
+
+  # A bye is not a game: the W / L / D / T column keeps four figures, none of which counts it, and
+  # the "N matches" label beside the dates leaves it out too, while it still dates the period.
+  test "the history counts a bye neither in its record nor in its match count" do
+    @deck.deck_results.destroy_all
+    entry = tournament_entries(:one)
+    @deck.deck_results.create!(result: "win", tournament_entry: entry, round: 1, played_at: Time.zone.local(2025, 1, 17, 10))
+    @deck.deck_results.create!(result: "bye", tournament_entry: entry, round: 2, played_at: Time.zone.local(2025, 1, 17, 11))
+
+    get deck_versions_path(@deck)
+
+    assert_response :success
+    cells = css_select(".data-table-body .data-table-row").first.css(".data-table-cell").map { |cell| cell.text.strip }
+    # Played and W / L / D / T, the second and fourth of DeckVersions::IndexView::COLUMNS.
+    assert_match(/· 1 match\z/, cells[1])
+    assert_equal "1 / 0 / 0 / 0", cells[3]
+  end
+
   # --- owner only -------------------------------------------------------------------------------
 
   test "a stranger gets a 404 on every action and changes nothing" do

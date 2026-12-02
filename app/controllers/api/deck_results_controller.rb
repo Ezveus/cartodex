@@ -13,10 +13,16 @@ module Api
         render json: {
           id: result.id,
           result: result.result,
+          tournament_entry_id: result.tournament_entry_id,
+          round: result.round,
+          # The modal survives the save, so it is told what to offer next for that participation:
+          # without it the next result logged there would be pre-filled with the round just used.
+          next_round: next_round(result),
           archetype: result.archetype&.name,
           notes: result.notes,
           created_at: result.created_at,
           deck_version: { number: result.deck_version.number, id: result.deck_version_id },
+          # Games only: a bye is counted by none of these, being none of the four values.
           deck_stats: {
             wins: @deck.deck_results.where(result: "win").count,
             losses: @deck.deck_results.where(result: "loss").count,
@@ -42,7 +48,14 @@ module Api
     end
 
     def deck_result_params
-      params.require(:deck_result).permit(:result, :archetype_id, :notes, :played_at, :match_format, :score, :tournament_entry_id)
+      params.require(:deck_result).permit(:result, :archetype_id, :notes, :played_at, :match_format, :score,
+        :tournament_entry_id, :round)
+    end
+
+    def next_round(result)
+      return if result.tournament_entry_id.nil?
+
+      DeckResult.next_rounds(result.tournament_entry.deck_results).fetch(result.tournament_entry_id)
     end
   end
 end

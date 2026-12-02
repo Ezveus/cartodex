@@ -57,8 +57,8 @@ class Admin::StandingsImportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   # The tier is guessed from the event name and nothing downstream re-checks it: filed as the
-  # schema default, a World Championship becomes a Regional and Tournament::CP_REFERENCE then
-  # offers a claimant 350 championship points instead of 600. The preview is the only place a
+  # schema default, a World Championship becomes a Regional, read from the wrong tier's CP table
+  # (Tournament::CP_GRIDS) and the wrong structure. The preview is the only place a
   # wrong guess can be seen before it is public, so it has to print the derived value.
   test "the preview names the tier it derived for each event" do
     get preview_admin_standings_imports_path, params: { deck_id: "280", archetype_id: @archetype.id }

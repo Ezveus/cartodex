@@ -45,43 +45,147 @@ class Tournament < ApplicationRecord
     "other" => "Other"
   }.freeze
 
-  # Indicative Championship Point payouts by placement, per tournament tier.
-  # These are approximate reference values (official grids vary by season,
-  # exact attendance and age division) meant to pre-fill the CP field — the
-  # user can always override them. League Challenges and informal events
-  # award no CP; League Cups, Regionals/Specials, Internationals and Worlds do.
+  # Championship Point payouts, per Play! Pokémon season and tournament tier, each band written
+  # as [placements, points, kicker]. Below 1st place a band pays only when the player's *age
+  # division* holds at least `kicker` players — without the kicker any table answers "6th = 8 CP"
+  # for a 12-player division, which pays nothing. Keyed on the season because the tables change
+  # every season and an event from last season must keep last season's answer
+  # (#season_year, the TournamentProfile rule).
   #
-  # Read by TournamentEntry#suggested_championship_points: the grid is keyed on the event's
-  # tier, the placement it is looked up with belongs to the participation.
-  CP_REFERENCE = {
-    "league_challenge" => [ [ 1..Float::INFINITY, 0 ] ],
-    "league_cup" => [
-      [ 1..1, 50 ], [ 2..2, 40 ], [ 3..4, 30 ], [ 5..8, 20 ], [ 9..16, 10 ], [ 17..Float::INFINITY, 0 ]
-    ],
-    "regional" => [
-      [ 1..1, 350 ], [ 2..2, 325 ], [ 3..4, 300 ], [ 5..8, 280 ], [ 9..16, 200 ],
-      [ 17..32, 160 ], [ 33..64, 120 ], [ 65..128, 100 ], [ 129..256, 60 ], [ 257..Float::INFINITY, 0 ]
-    ],
-    "international" => [
-      [ 1..1, 500 ], [ 2..2, 460 ], [ 3..4, 420 ], [ 5..8, 380 ], [ 9..16, 300 ],
-      [ 17..32, 220 ], [ 33..64, 160 ], [ 65..128, 120 ], [ 129..256, 80 ], [ 257..Float::INFINITY, 40 ]
-    ],
-    "worlds" => [
-      [ 1..1, 600 ], [ 2..2, 550 ], [ 3..4, 500 ], [ 5..8, 450 ], [ 9..16, 350 ],
-      [ 17..32, 250 ], [ 33..64, 180 ], [ 65..Float::INFINITY, 100 ]
-    ],
-    "other" => [ [ 1..Float::INFINITY, 0 ] ]
+  # No source, no suggestion: a (season, tier) pair absent from here answers nil, never a guess —
+  # today every Worlds and `other` event (no official page publishes a Worlds payout) and every
+  # event before 2025-09-01. Filling a gap is a data-only change — add the rows, nothing reads
+  # them by name. Every table below was read off the official page named beside it on
+  # 2026-11-29 (#273); the pages render client-side, so a plain HTTP fetch shows only the title.
+  # The same table pays Pokémon TCG, video game and GO, and a Special Championship pays as a
+  # Regional (which is why `regional` is one tier). What was read, and from which snapshot, is in
+  # docs/superpowers/specs/2026-11-29-cp-grids-sourced-design.md.
+  #
+  # Read by #championship_points_for and #paid_depth_for.
+  CP_GRIDS = {
+    # 2026 season (2025-09-01 → 2026-08-31). The pages now show 2027, so these come from the
+    # Wayback Machine, each page read at two snapshots that agree:
+    # league-challenges-and-league-cup 20251030150454 / 20260615212429,
+    # pokemon-regional-and-special-championships 20251021141245 / 20260628221255,
+    # international-championships 20250920044122 / 20260614201517
+    # (all under https://championships.pokemon.com/en-us/about/).
+    2026 => {
+      "league_challenge" => [
+        [ 1..1, 15, 0 ], [ 2..2, 12, 4 ], [ 3..4, 10, 8 ], [ 5..8, 8, 14 ], [ 9..16, 6, 25 ],
+        [ 17..32, 4, 48 ]
+      ],
+      "league_cup" => [
+        [ 1..1, 50, 0 ], [ 2..2, 40, 4 ], [ 3..4, 32, 8 ], [ 5..8, 25, 17 ], [ 9..16, 20, 48 ],
+        [ 17..32, 16, 80 ], [ 33..64, 13, 128 ]
+      ],
+      "regional" => [
+        [ 1..1, 350, 0 ], [ 2..2, 325, 4 ], [ 3..4, 300, 8 ], [ 5..8, 280, 17 ], [ 9..16, 200, 33 ],
+        [ 17..32, 160, 65 ], [ 33..64, 120, 129 ], [ 65..128, 80, 257 ], [ 129..256, 60, 513 ],
+        [ 257..512, 40, 1025 ], [ 513..1024, 20, 2049 ]
+      ],
+      "international" => [
+        [ 1..1, 500, 0 ], [ 2..2, 480, 4 ], [ 3..4, 420, 8 ], [ 5..8, 380, 17 ], [ 9..16, 300, 33 ],
+        [ 17..32, 240, 65 ], [ 33..64, 180, 129 ], [ 65..128, 140, 257 ], [ 129..256, 100, 513 ],
+        [ 257..512, 80, 1025 ], [ 513..1024, 40, 2049 ]
+      ]
+    },
+    # 2027 season (2026-09-01 → 2027-08-31), read live on 2026-11-29:
+    # https://championships.pokemon.com/en-us/about/league-challenges-and-league-cup,
+    # https://championships.pokemon.com/en-us/about/pokemon-regional-and-special-championships,
+    # https://championships.pokemon.com/en-us/about/international-championships.
+    # Only the last two bands of Regionals and Internationals moved since 2026.
+    2027 => {
+      "league_challenge" => [
+        [ 1..1, 15, 0 ], [ 2..2, 12, 4 ], [ 3..4, 10, 8 ], [ 5..8, 8, 14 ], [ 9..16, 6, 25 ],
+        [ 17..32, 4, 48 ]
+      ],
+      "league_cup" => [
+        [ 1..1, 50, 0 ], [ 2..2, 40, 4 ], [ 3..4, 32, 8 ], [ 5..8, 25, 17 ], [ 9..16, 20, 48 ],
+        [ 17..32, 16, 80 ], [ 33..64, 13, 128 ]
+      ],
+      "regional" => [
+        [ 1..1, 350, 0 ], [ 2..2, 325, 4 ], [ 3..4, 300, 8 ], [ 5..8, 280, 17 ], [ 9..16, 200, 33 ],
+        [ 17..32, 160, 65 ], [ 33..64, 120, 129 ], [ 65..128, 80, 257 ], [ 129..256, 60, 513 ],
+        [ 257..512, 45, 1025 ], [ 513..1024, 22, 2049 ]
+      ],
+      "international" => [
+        [ 1..1, 500, 0 ], [ 2..2, 480, 4 ], [ 3..4, 420, 8 ], [ 5..8, 380, 17 ], [ 9..16, 300, 33 ],
+        [ 17..32, 240, 65 ], [ 33..64, 180, 129 ], [ 65..128, 140, 257 ], [ 129..256, 100, 513 ],
+        [ 257..512, 85, 1025 ], [ 513..1024, 42, 2049 ]
+      ]
+    }
   }.freeze
 
-  # Standard Play! Pokémon top cut size by attendance (indicative only).
-  TOP_CUT_BANDS = [
-    [ 1..8, nil ],
-    [ 9..16, 4 ],
-    [ 17..64, 8 ],
-    [ 65..226, 16 ],
-    [ 227..1024, 32 ],
-    [ 1025..Float::INFINITY, 64 ]
+  # Swiss rounds by division field at the two league tiers, from the same handbook revisions as
+  # STRUCTURE_SEASONS below and keyed on those seasons like the rest of the structure: a League
+  # Challenge runs "Variant #2: TCG Swiss Rounds Only", a League Cup "Variant #3: TCG Single Day".
+  # The two differ, and the difference is load-bearing: 13–16 players play 4 rounds at a League
+  # Challenge and 5 at a League Cup, and the open-ended last row is 513+ at one and 410+ at the
+  # other. #272 shipped the League Cup's rows for both tiers, cut at 226 (#273 found it). The
+  # larger tiers run TWO_PHASE_STRUCTURE.
+  SWISS_ROUNDS = {
+    "league_challenge" => [
+      [ 4..8, 3 ], [ 9..16, 4 ], [ 17..32, 5 ], [ 33..64, 6 ], [ 65..128, 7 ], [ 129..256, 8 ],
+      [ 257..512, 9 ], [ 513..Float::INFINITY, 10 ]
+    ],
+    "league_cup" => [
+      [ 4..8, 3 ], [ 9..12, 4 ], [ 13..20, 5 ], [ 21..32, 5 ], [ 33..64, 6 ], [ 65..128, 7 ],
+      [ 129..226, 8 ], [ 227..409, 9 ], [ 410..Float::INFINITY, 10 ]
+    ]
+  }.freeze
+
+  # One player's field size, resolved: `division` names the event's column it was read from
+  # ("masters"), or is nil when the number is the participation's own fallback count. Built by
+  # #division_field_for and TournamentEntry#division_field.
+  DivisionField = Data.define(:count, :division) do
+    def from_event? = !division.nil?
+  end
+
+  # Event structures, from the Play! Pokémon Tournament Rules Handbook (§5.5.4, §5.5.6 from the
+  # 2026-09-01 revision), read on 2026-11-29 through the Wayback Machine's raw copies of
+  # https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tournament-rules-handbook-en.pdf
+  # (the live file sits behind a bot wall): revisions "09.01.2025" (snapshot 20251011145234),
+  # "January 1, 2026" (20260301133913) and "September 1, 2026" (20261117010810), which print the
+  # same tables. They cover the 2026 and 2027 seasons, nothing earlier: an event outside
+  # STRUCTURE_SEASONS gets no structure at all rather than a later season's.
+  STRUCTURE_SEASONS = [ 2026, 2027 ].freeze
+
+  # "Variant #5: Two-Phase Championship Format", which Regional and International Championships
+  # run: per division field, [field, total Swiss rounds, phase-one rounds, phase-two match-point
+  # threshold, top cut]. Below 65 players there is no phase two (threshold nil); below 9 no cut.
+  # Every cut is *asymmetrical* — the nominal size here, at most ASYMMETRICAL_TOP_CUT_MAX — and
+  # the handbook does not say where between the two a given cut stops, so nothing computes it.
+  # Worlds is not in the handbook's table, so the `worlds` tier has no structure.
+  TWO_PHASE_STRUCTURE = [
+    [ 4..8, 3, 3, nil, nil ],
+    [ 9..16, 4, 4, nil, 2 ],
+    [ 17..32, 6, 6, nil, 4 ],
+    [ 33..64, 7, 7, nil, 6 ],
+    [ 65..128, 9, 7, 13, 8 ],
+    [ 129..256, 10, 8, 16, 8 ],
+    [ 257..512, 11, 8, 16, 8 ],
+    [ 513..1024, 12, 8, 16, 8 ],
+    [ 1025..2048, 13, 8, 16, 8 ],
+    [ 2049..4096, 14, 8, 16, 8 ],
+    [ 4097..8192, 15, 9, 19, 8 ]
   ].freeze
+  TWO_PHASE_TIERS = %w[regional international].freeze
+  ASYMMETRICAL_TOP_CUT_MAX = 16
+
+  TwoPhase = Data.define(:swiss_rounds, :phase_one_rounds, :phase_two_threshold, :top_cut)
+
+  # Top cut by division field and tier, [field, cut] with nil for "no cut". A League Challenge is
+  # "Variant #2: TCG Swiss Rounds Only" at every field. A League Cup is "Variant #3: TCG Single
+  # Day", whose single-elimination rounds are 0 up to 8 players, 2 (a top 4) up to 20, 3 (a top 8)
+  # beyond. A tier absent here has no sourced structure, which is not the same as "no cut" —
+  # see #top_cut_known?. Replaces the unsourced TOP_CUT_BANDS (Top 16/32/64), which no handbook
+  # revision supports for the TCG.
+  TOP_CUTS = {
+    "league_challenge" => [ [ 1..Float::INFINITY, nil ] ],
+    "league_cup" => [ [ 4..8, nil ], [ 9..20, 4 ], [ 21..Float::INFINITY, 8 ] ],
+    "regional" => TWO_PHASE_STRUCTURE.map { |range, *, cut| [ range, cut ] },
+    "international" => TWO_PHASE_STRUCTURE.map { |range, *, cut| [ range, cut ] }
+  }.freeze
 
   # The event's field size per age division. On the event rather than on each standing, because
   # two players in one division at one event are ranked against the same number — unlike
@@ -149,7 +253,105 @@ class Tournament < ApplicationRecord
     column && public_send(column)
   end
 
+  # The Play! Pokémon season this event belongs to, named after the year it ends in.
+  def season_year
+    TournamentProfile.current_season_year(date)
+  end
+
+  # This event's CP table, or nil when nobody has sourced one for its (season, tier).
+  def cp_grid
+    return if date.nil?
+
+    CP_GRIDS.dig(season_year, tier)
+  end
+
+  # The CP a placement earns in a division of `field` players. nil when there is no grid, or
+  # when the answer depends on a field nobody knows. A placement is itself a lower bound of its
+  # field, so a kicker no higher than the placement is met whatever the field — 1st place, whose
+  # kicker is 0, is the one such band in the 2027 tables. A kicker not met pays 0, never the
+  # band's points, and a placement below the last band pays 0 whatever the field.
+  def championship_points_for(placement, field)
+    grid = cp_grid
+    return if grid.nil? || placement.blank?
+
+    _range, points, kicker = grid.find { |range, _points, _kicker| range.cover?(placement) }
+    return 0 if points.nil?
+
+    known = field || placement
+    return points if known >= kicker
+    return 0 if field
+
+    nil
+  end
+
+  # The last placement still paid in a division of `field` players: the end of the deepest band
+  # whose kicker the field meets. nil without a grid or a field.
+  def paid_depth_for(field)
+    grid = cp_grid
+    return if grid.nil? || field.nil?
+
+    grid.select { |_range, _points, kicker| field >= kicker }.map { |range, _points, _kicker| range.end }.max
+  end
+
+  # Swiss rounds for a division of `field` players, at a league tier only; nil below 4 players,
+  # at any other tier, and outside STRUCTURE_SEASONS.
+  def swiss_rounds_for(field)
+    return if field.nil? || !structure_sourced?
+
+    SWISS_ROUNDS[tier]&.find { |range, _rounds| range.cover?(field) }&.last
+  end
+
+  # The top cut for a division of `field` players, or nil — which means either "no cut" or "not
+  # sourced"; #top_cut_known? tells the two apart. A League Challenge has none whatever its field.
+  # At a two-phase tier the size is nominal: see #asymmetrical_top_cut?.
+  def top_cut_for(field)
+    top_cut_band(field)&.last
+  end
+
+  # Whether a sourced structure covers this event's season, tier and `field` — so that a nil
+  # #top_cut_for can be printed as "no top cut" rather than said about an event nobody sourced.
+  def top_cut_known?(field)
+    !top_cut_band(field).nil?
+  end
+
+  # Regional and International cuts are asymmetrical: TWO_PHASE_STRUCTURE's size is nominal and the
+  # cut holds at most ASYMMETRICAL_TOP_CUT_MAX players.
+  def asymmetrical_top_cut?
+    TWO_PHASE_TIERS.include?(tier)
+  end
+
+  # The two-phase Swiss structure of a Regional or International Championship for a division of
+  # `field` players, or nil at any other tier, outside STRUCTURE_SEASONS or the table's 4–8192.
+  def two_phase_structure_for(field)
+    return if !asymmetrical_top_cut? || !structure_sourced?
+
+    row = TWO_PHASE_STRUCTURE.find { |range, *| range.cover?(field) }
+    row && TwoPhase.new(*row.drop(1))
+  end
+
+  # The field this event recorded for `profile`'s age division, or nil when it cannot say: no
+  # profile, a profile with no date of birth, or a division whose size nobody typed in. The
+  # division is asked on the event's date, not today's — it is fixed for a whole season.
+  def division_field_for(profile)
+    return if profile.nil? || date.nil?
+
+    division = profile.division(on: date)&.to_s
+    count = division && participant_count_for(division)
+    count && DivisionField.new(count:, division:)
+  end
+
   private
+
+  # The [range, cut] pair of TOP_CUTS covering `field`, or nil when nothing sourced does.
+  def top_cut_band(field)
+    return if field.nil? || !structure_sourced?
+
+    TOP_CUTS[tier]&.find { |range, _cut| range.cover?(field) }
+  end
+
+  def structure_sourced?
+    date.present? && STRUCTURE_SEASONS.include?(season_year)
+  end
 
   def clear_inapplicable_classification
     self.other_format_name = nil unless other?

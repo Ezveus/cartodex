@@ -36,6 +36,19 @@ module Decks
       assert_equal 1, period.entries
     end
 
+    # A bye was a round played with the list, so it dates the period; it is not a match, and the
+    # count is printed as "N matches".
+    test "a bye dates the period but is not counted as a match" do
+      entry = @user.tournament_entries.create!(tournament: tournaments(:two), deck: @deck, deck_version: @v1)
+      played(@v1, Time.zone.local(2026, 3, 17, 10))
+      @deck.deck_results.create!(result: "bye", played_at: Time.zone.local(2026, 3, 21, 10), tournament_entry: entry, round: 1)
+
+      period = VersionPeriods.call([ @v1 ])[@v1.id]
+
+      assert_equal 1, period.results
+      assert_equal Date.new(2026, 3, 21), period.last_on
+    end
+
     # The app's zone, not UTC: a match played at 00:30 in Paris is played that day.
     test "dates are read in the application's time zone" do
       played(@v1, Time.zone.local(2026, 3, 17, 0, 30))

@@ -8,16 +8,20 @@ class TournamentEntry < ApplicationRecord
   # Which list was played here. Required: Tournaments::EntriesController resolves it through
   # Decks::VersionResolver, and the entry's results inherit it (DeckResult#inherit_entry_version).
   belongs_to :deck_version
-  has_many :deck_results, dependent: :nullify
+  # No `dependent:` — release_results below does what :nullify did, and what it could not: a
+  # detached result loses its round, and a bye, which exists only inside a participation, goes.
+  has_many :deck_results
   # :nullify, not :destroy — the opposite call from Tournament#standings, and for the reason the
   # two tables are separate at all: deleting my private participation must not erase a public row
   # other members read, only unlink it.
   has_one :standing, class_name: "TournamentStanding", dependent: :nullify
 
-  # The event now carries a field size per division, and this column looks like a duplicate of
-  # it. It is not derivable: an entry with no tournament_profile has no division, so there is
-  # nothing on the event to read. Play! Pokémon ranks a placement against the size of *that
-  # player's* age division, which is why the number is here at all — see CLAUDE.md.
+  # A fallback only (#272). The event carries a field size per division and #division_field reads
+  # that first, because Play! Pokémon ranks a placement against the size of *that player's* age
+  # division and the event's column is the more precise number. This one is read only when the
+  # event cannot answer: no tournament_profile (so no division), a profile with no date of birth,
+  # or an event that never recorded that division's size. It is never overwritten — a stored
+  # value simply goes unread while the event answers. See CLAUDE.md.
   validates :participant_count, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validates :placement, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validates :championship_points, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
@@ -31,6 +35,7 @@ class TournamentEntry < ApplicationRecord
   # after_update runs inside the save's transaction, so an entry and its results move together
   # or not at all. saved_change_to_*, not *_changed?: the latter is already false here.
   after_update :move_results_to_version, if: :saved_change_to_deck_version_id?
+  before_destroy :release_results
 
   # The label both tournament pickers print — Decks::ResultModal and DeckResults::EditView —
   # kept here rather than in either of them for the reason Card#printing_label is: two callers
@@ -52,30 +57,64 @@ class TournamentEntry < ApplicationRecord
     tournament_profile&.player_name || NO_PROFILE_LABEL
   end
 
-  # Indicative CP for this placement at the event's tier, or nil if not computable. The grid
-  # lives on Tournament, beside the tier that keys it; the placement that looks it up is here.
+  # The size of this player's field: the event's column for the profile's division when the
+  # event holds it, else this entry's own participant_count, else nil. Every reader of a
+  # participation's field goes through here — the CP suggestion, the structure hint, the
+  # placement validation, the entry page and the "My tournaments" line — so they cannot disagree
+  # about which number the player was ranked against.
+  def division_field
+    from_event = tournament&.division_field_for(tournament_profile)
+    return from_event if from_event
+    return if participant_count.blank?
+
+    Tournament::DivisionField.new(count: participant_count, division: nil)
+  end
+
+  def field_size
+    division_field&.count
+  end
+
+  # Indicative CP for this placement, read from the event's (season, tier) grid against the
+  # resolved field, or nil if not computable — see Tournament#championship_points_for.
   def suggested_championship_points
     return if placement.blank? || tournament.nil?
 
-    Tournament::CP_REFERENCE.fetch(tournament.tier, [])
-      .find { |range, _points| range.cover?(placement) }&.last
+    tournament.championship_points_for(placement, field_size)
   end
 
-  # Indicative standard top cut size for this division's field, or nil if not computable or if
-  # the field size doesn't warrant a cut. participant_count is the size of *this player's*
-  # division, not the event's attendance — Play! Pokémon ranks by age division.
+  # Top cut for this player's field; nil for a League Challenge, an unknown field, one too small
+  # for a cut, or an event whose season and tier nobody sourced a structure for — see
+  # Tournament#top_cut_known?, which tells those apart.
   def standard_top_cut
-    return if participant_count.blank?
+    tournament&.top_cut_for(field_size)
+  end
 
-    Tournament::TOP_CUT_BANDS.find { |range, _cut| range.cover?(participant_count) }&.last
+  # Swiss rounds for this player's field, at a league tier only.
+  def swiss_rounds
+    tournament&.swiss_rounds_for(field_size)
+  end
+
+  # The last placement this player's field still pays CP down to, or nil.
+  def paid_depth
+    tournament&.paid_depth_for(field_size)
   end
 
   private
 
+  # Against the resolved field, not the stored column: at Stuttgart a Masters entry storing 135
+  # is ranked against 121. When the number came off the event the form shows no input for it,
+  # so the message names where it came from.
   def placement_within_participant_count
-    return if placement.blank? || participant_count.blank?
+    field = division_field
+    return if placement.blank? || field.nil? || placement <= field.count
 
-    errors.add(:placement, "can't be greater than the number of participants") if placement > participant_count
+    message =
+      if field.from_event?
+        "can't be greater than the #{field.division.capitalize} field size recorded on the event (#{field.count})"
+      else
+        "can't be greater than the number of participants"
+      end
+    errors.add(:placement, message)
   end
 
   def version_belongs_to_same_deck
@@ -88,6 +127,15 @@ class TournamentEntry < ApplicationRecord
   # is exactly what their entry's now is, which is the invariant version_matches_entry states.
   def move_results_to_version
     deck_results.update_all(deck_version_id: deck_version_id)
+  end
+
+  # Inside the destroy's transaction. update_all and delete_all skip DeckResult's callbacks; the
+  # CHECKs deck_results_round_within_participation and deck_results_bye_within_participation are
+  # what refuse a version of this that forgets the round or the byes. The bye's deck is touched by
+  # nothing here: deleting a participation is not working on the deck.
+  def release_results
+    deck_results.where(result: DeckResult::BYE).delete_all
+    deck_results.update_all(tournament_entry_id: nil, round: nil)
   end
 
   def deck_belongs_to_user

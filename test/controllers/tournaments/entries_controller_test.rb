@@ -37,6 +37,25 @@ module Tournaments
       end
     end
 
+    # The results table reads the deck_results set_entry preloads with their archetypes; ordering
+    # them through a relation re-read the results and then each archetype one query at a time.
+    test "show reads the results and their archetypes once, whatever their number" do
+      DeckResult.where(tournament_entry: @entry).delete_all
+      [ archetypes(:ogerpon), archetypes(:budew_ogerpon), archetypes(:standings_marker) ].each_with_index do |archetype, index|
+        @deck.deck_results.create!(result: "win", tournament_entry: @entry, round: index + 1, archetype: archetype)
+      end
+      get tournament_entry_path(@tournament, @entry) # warm the session
+
+      log = ActiveRecord::Base.uncached { capture_queries { get tournament_entry_path(@tournament, @entry) } }
+
+      assert_response :success
+      # The unattached results the attach form offers are a separate read, with tournament_entry_id IS NULL.
+      { %(FROM "deck_results" WHERE "deck_results"."tournament_entry_id" = ?) => 1, %(FROM "archetypes") => 1 }.each do |read, expected|
+        actual = log.count { |sql| sql.include?(read) }
+        assert_equal expected, actual, "#{read} read #{actual} times:\n#{log.join("\n")}"
+      end
+    end
+
     test "cannot show another member's participation" do
       get tournament_entry_path(tournaments(:two), tournament_entries(:two))
 
@@ -156,12 +175,64 @@ module Tournaments
     end
 
     test "detach_result clears the participation from a linked result" do
-      result = @deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: @entry)
+      result = @deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: @entry, round: 1)
 
       delete detach_result_tournament_entry_path(@tournament, @entry), params: { deck_result_id: result.id }
 
       assert_redirected_to tournament_entry_path(@tournament, @entry)
       assert_nil result.reload.tournament_entry
+      assert_nil result.round
+    end
+
+    test "detaching a bye is refused with the reason and changes nothing" do
+      bye = @deck.deck_results.create!(result: "bye", played_at: Time.current, tournament_entry: @entry, round: 1)
+
+      delete detach_result_tournament_entry_path(@tournament, @entry), params: { deck_result_id: bye.id }
+
+      assert_redirected_to tournament_entry_path(@tournament, @entry)
+      assert_equal "A bye only exists within its participation: delete it instead.", flash[:alert]
+      bye.reload
+      assert_equal [ @entry.id, 1, "bye" ], [ bye.tournament_entry_id, bye.round, bye.result ]
+    end
+
+    test "attach_results numbers the attached results after the participation's rounds" do
+      @deck.deck_results.create!(result: "loss", played_at: 2.hours.ago, tournament_entry: @entry, round: 1)
+      later = @deck.deck_results.create!(result: "win", played_at: 1.hour.ago, deck_version: deck_versions(:one))
+      earlier = @deck.deck_results.create!(result: "win", played_at: 90.minutes.ago, deck_version: deck_versions(:one))
+
+      post attach_results_tournament_entry_path(@tournament, @entry), params: { deck_result_ids: [ later.id, earlier.id ] }
+
+      assert_equal [ 2, 3 ], [ earlier, later ].map { |r| r.reload.round }
+    end
+
+    test "attach_results past round 99 attaches nothing and says why" do
+      @deck.deck_results.create!(result: "loss", played_at: 2.hours.ago, tournament_entry: @entry, round: DeckResult::MAX_ROUND)
+      free = @deck.deck_results.create!(result: "win", played_at: 1.hour.ago, deck_version: deck_versions(:one))
+
+      post attach_results_tournament_entry_path(@tournament, @entry), params: { deck_result_ids: [ free.id ] }
+
+      assert_redirected_to tournament_entry_path(@tournament, @entry)
+      assert_equal "A participation holds at most 99 rounds: nothing was attached.", flash[:alert]
+      assert_nil free.reload.tournament_entry_id
+    end
+
+    test "deleting a bye from the participation page comes back to it" do
+      bye = @deck.deck_results.create!(result: "bye", played_at: Time.current, tournament_entry: @entry, round: 1)
+      get tournament_entry_path(@tournament, @entry)
+      assert_select "form[action='#{deck_deck_result_path(@deck, bye, return_to: "entry")}']"
+
+      delete deck_deck_result_path(@deck, bye, return_to: "entry")
+
+      assert_redirected_to tournament_entry_path(@tournament, @entry)
+      assert_not DeckResult.exists?(bye.id)
+    end
+
+    test "deleting a result elsewhere still returns to the deck's results" do
+      result = @deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: @entry, round: 1)
+
+      delete deck_deck_result_path(@deck, result)
+
+      assert_redirected_to deck_deck_results_path(@deck)
     end
 
     test "cannot attach results to another member's participation" do
@@ -241,7 +312,7 @@ module Tournaments
     end
 
     test "update moves the participation and its results to another version" do
-      result = @deck.deck_results.create!(result: "win", tournament_entry: @entry)
+      result = @deck.deck_results.create!(result: "win", tournament_entry: @entry, round: 1)
       v2 = Decks::VersionSnapshot.call(@deck)
 
       patch tournament_entry_path(@tournament, @entry), params: {

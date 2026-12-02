@@ -15,8 +15,8 @@ class Tournaments::StandingsImportPlan < ApplicationService
   DEFAULT_MAX_ROWS = 300
 
   # `tournaments.tier` defaults to "regional" in the schema, so leaving it alone files a World
-  # Championship as a Regional — which then feeds Tournament::CP_REFERENCE and offers a claimant
-  # 350 championship points instead of 600. Guessed from the name, in order, and shown per event in
+  # Championship as a Regional — and the tier picks the CP table a claimant's suggestion is read
+  # from (Tournament::CP_GRIDS) and the structure printed beside it. Guessed from the name, in order, and shown per event in
   # the preview so a wrong guess is caught before it is public rather than after.
   TIER_PATTERNS = [
     [ /world championship/i, "worlds" ],
@@ -332,7 +332,7 @@ class Tournaments::StandingsImportPlan < ApplicationService
   # Forced, never guessed, for an online event. TIER_PATTERNS reads a name, and online event names
   # are arbitrary — "TOURNAMENT OF DOOM! WORLDS LCQ!", "CrownOfSpain #4". All twenty measured names
   # fall through to `other` today, but one holding "Regional" would be filed as a Regional and
-  # Tournament::CP_REFERENCE would then offer championship points for an online event.
+  # Tournament::CP_GRIDS would then be asked for championship points for an online event.
   def tier_for(name)
     return DEFAULT_TIER if @online
 
