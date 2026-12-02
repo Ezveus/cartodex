@@ -3256,6 +3256,13 @@ textarea.form-input {
     flex: 1 1 40%;
   }
 
+  /* Two to a row, gap included, so a fifth result button (Bye) stays half width rather than
+     taking a row of its own at twice the size of the others. The score's game buttons sit in
+     their own rows and keep the rule above. */
+  .result-type-buttons > .result-type-btn {
+    flex: 0 1 calc(50% - 0.25rem);
+  }
+
   /* Auth */
   .auth-container {
     margin: 2rem 1rem;
