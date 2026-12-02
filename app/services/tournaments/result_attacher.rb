@@ -14,8 +14,14 @@ module Tournaments
   #
   # Only results of the participation's own deck that belong to no participation yet are
   # attached; any other id is ignored, as before. Answers how many were attached.
+  #
+  # All or nothing past DeckResult::MAX_ROUND: update_all skips the validation that caps a round,
+  # so a participation already at round 99 would otherwise take rounds 100 and up, which every
+  # later edit of those results then refuses. RoundsExhausted is raised before anything is written.
   class ResultAttacher < ApplicationService
     PLAYED_ORDER = Arel.sql("played_at IS NULL, played_at, created_at, id")
+
+    class RoundsExhausted < StandardError; end
 
     def initialize(entry:, result_ids:)
       @entry = entry
@@ -26,6 +32,7 @@ module Tournaments
       serialized_transaction do
         next_round = @entry.deck_results.maximum(:round).to_i + 1
         ids = @entry.deck.deck_results.where(id: @result_ids, tournament_entry_id: nil).order(PLAYED_ORDER).pluck(:id)
+        raise RoundsExhausted if next_round + ids.size - 1 > DeckResult::MAX_ROUND
 
         ids.each_with_index do |id, offset|
           DeckResult.where(id: id).update_all(

@@ -62,6 +62,9 @@ module Tournaments
       Tournaments::ResultAttacher.call(entry: @entry, result_ids: params[:deck_result_ids])
 
       redirect_to tournament_entry_path(@tournament, @entry), notice: "Results attached."
+    rescue Tournaments::ResultAttacher::RoundsExhausted
+      redirect_to tournament_entry_path(@tournament, @entry),
+        alert: "A participation holds at most #{DeckResult::MAX_ROUND} rounds: nothing was attached."
     end
 
     def detach_result

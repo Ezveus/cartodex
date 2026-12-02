@@ -72,6 +72,20 @@ module Tournaments
       assert_nil foreign.reload.tournament_entry_id
     end
 
+    # update_all skips the validation that caps a round at MAX_ROUND, so the attacher checks it:
+    # up to 99 it attaches, past it it writes nothing at all.
+    test "an attach that would pass round 99 writes nothing; one that ends on 99 attaches" do
+      attached(@entry, DeckResult::MAX_ROUND - 1)
+      last = free(played_at: @noon)
+      assert_equal 1, ResultAttacher.call(entry: @entry, result_ids: [ last.id ])
+      assert_equal DeckResult::MAX_ROUND, last.reload.round
+
+      over = free(played_at: @noon + 1.hour)
+      assert_raises(ResultAttacher::RoundsExhausted) { ResultAttacher.call(entry: @entry, result_ids: [ over.id ]) }
+      over.reload
+      assert_equal [ nil, nil ], [ over.tournament_entry_id, over.round ]
+    end
+
     private
 
     def attached(entry, round)
