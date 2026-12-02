@@ -205,6 +205,36 @@ module Tournaments
       assert_equal [ 2, 3 ], [ earlier, later ].map { |r| r.reload.round }
     end
 
+    test "attach_results past round 99 attaches nothing and says why" do
+      @deck.deck_results.create!(result: "loss", played_at: 2.hours.ago, tournament_entry: @entry, round: DeckResult::MAX_ROUND)
+      free = @deck.deck_results.create!(result: "win", played_at: 1.hour.ago, deck_version: deck_versions(:one))
+
+      post attach_results_tournament_entry_path(@tournament, @entry), params: { deck_result_ids: [ free.id ] }
+
+      assert_redirected_to tournament_entry_path(@tournament, @entry)
+      assert_equal "A participation holds at most 99 rounds: nothing was attached.", flash[:alert]
+      assert_nil free.reload.tournament_entry_id
+    end
+
+    test "deleting a bye from the participation page comes back to it" do
+      bye = @deck.deck_results.create!(result: "bye", played_at: Time.current, tournament_entry: @entry, round: 1)
+      get tournament_entry_path(@tournament, @entry)
+      assert_select "form[action='#{deck_deck_result_path(@deck, bye, return_to: "entry")}']"
+
+      delete deck_deck_result_path(@deck, bye, return_to: "entry")
+
+      assert_redirected_to tournament_entry_path(@tournament, @entry)
+      assert_not DeckResult.exists?(bye.id)
+    end
+
+    test "deleting a result elsewhere still returns to the deck's results" do
+      result = @deck.deck_results.create!(result: "win", played_at: Time.current, tournament_entry: @entry, round: 1)
+
+      delete deck_deck_result_path(@deck, result)
+
+      assert_redirected_to deck_deck_results_path(@deck)
+    end
+
     test "cannot attach results to another member's participation" do
       post attach_results_tournament_entry_path(tournaments(:two), tournament_entries(:two)),
         params: { deck_result_ids: [] }

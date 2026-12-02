@@ -44,7 +44,7 @@ module Tournaments
       assert_equal "Bye", row.css("span.badge.badge-neutral").text
       # Round, Date, Result, Match: the match is the fourth column.
       assert_equal "—", cells[3].text.strip
-      assert_equal [ deck_deck_result_path(@deck, bye) ], row.css("form").map { |form| form["action"] }
+      assert_equal [ deck_deck_result_path(@deck, bye, return_to: "entry") ], row.css("form").map { |form| form["action"] }
       assert_equal "delete", row.at_css("form input[name=_method]")["value"]
       assert row.at_css("form[data-turbo-confirm]"), "a delete without a confirmation"
       assert_empty css_select("form[action='#{detach_path(bye)}']")

@@ -18,9 +18,16 @@ class DeckResultsController < ApplicationController
     end
   end
 
+  # The participation page deletes a bye from its own results table (a bye cannot be detached)
+  # and asks to come back to it; every other delete returns to the deck's results.
   def destroy
+    entry = @result.tournament_entry
     @result.destroy
-    redirect_to deck_deck_results_path(@deck), notice: "Result deleted."
+    if params[:return_to] == "entry" && entry
+      redirect_to tournament_entry_path(entry.tournament, entry), notice: "Result deleted."
+    else
+      redirect_to deck_deck_results_path(@deck), notice: "Result deleted."
+    end
   end
 
   private
