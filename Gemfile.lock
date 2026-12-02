@@ -180,7 +180,7 @@ GEM
       net-smtp
     marcel (1.2.1)
     matrix (0.4.3)
-    mcp (1.11.0)
+    mcp (1.12.0)
       json_schemer (>= 2.4)
     mini_mime (1.1.5)
     mini_portile2 (2.8.9)
@@ -465,7 +465,7 @@ DEPENDENCIES
   importmap-rails
   jbuilder
   kamal
-  mcp (~> 1.11)
+  mcp (~> 1.12)
   minitest (~> 6.0)
   mission_control-jobs
   phlex-rails (~> 2.2)
