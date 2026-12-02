@@ -167,9 +167,14 @@ module Tournaments
         Kernel.format("%.1f %%", probability * 100)
       end
 
+      # Never "about 0 %" nor "about 100 %": the bracket is below the line because some of it is
+      # not paid, and a share above 99 % rounded up said the opposite.
       def share_text
         percent = @swiss.paid_share_below * 100
-        percent < 1 ? "less than 1 %" : "about #{percent.round} %"
+        return "less than 1 %" if percent < 1
+        return "more than 99 %" if percent > 99
+
+        "about #{percent.round} %"
       end
 
       def pts(points) = "#{points} pts"

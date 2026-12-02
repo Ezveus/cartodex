@@ -238,6 +238,15 @@ module Tournaments
       assert_select cell, text: "6-2 (18 pts), around 9th–32nd. 16–17 pts is borderline; 5-3 (15 pts) is paid for less than 1 % of its bracket."
     end
 
+    test "a share above 99 per cent says so rather than rounding to 100 %" do
+      # League Challenge, 222 players: 8 rounds, paid to 8th; 6-2's bracket is 99.65 % paid.
+      entry = entry_at(league_challenge, participant_count: 222)
+
+      get tournament_entry_path(entry.tournament, entry)
+
+      assert_select cell, text: "7-1 (21 pts), around 2nd–8th. 19–20 pts is borderline; 6-2 (18 pts) is paid for more than 99 % of its bracket."
+    end
+
     test "a 48-player League Cup: a 4-2 out of reach of the line is 96 % paid, not out" do
       entry = entry_at(league_challenge(tier: "league_cup"), participant_count: 48)
       result(entry, 1, "loss")
