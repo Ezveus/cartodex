@@ -191,4 +191,6 @@ Methods (`#top_cut_for` keeps its signature):
 4. **Not changed, reported:** #272's `SWISS_ROUNDS` is Variant #3 (League Cup), but a League
    Challenge runs Variant #2: a 13–16 field plays 4 rounds, not 5, and both tiers stop answering at
    226 where Variant #2 goes on to 9 and 10 rounds and Variant #3 to 9 and 10. #274 reads it, so the
-   table is left as is.
+   table is left as is. *Resolved on the batch's integration branch, on the owner's answer:*
+   `SWISS_ROUNDS` is now keyed on tier, carries both variants in full and answers only within
+   `STRUCTURE_SEASONS`.

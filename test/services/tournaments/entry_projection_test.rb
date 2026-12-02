@@ -130,12 +130,13 @@ module Tournaments
       assert_nil project(entry_at(league_challenge(tier: "regional"), participant_count: 121))
     end
 
-    test "nothing for a field outside 4–226 or with no field at all" do
+    # The League Challenge table starts at 4 and has no upper end (513+ plays 10 rounds).
+    test "nothing for a field below 4 or with no field at all" do
       assert_nil project(entry_at(league_challenge, participant_count: 3))
-      assert_nil project(entry_at(league_challenge, participant_count: 227))
       assert_nil project(entry_at(league_challenge, participant_count: nil))
       assert project(entry_at(league_challenge, participant_count: 4))
-      assert project(entry_at(league_challenge, participant_count: 226))
+      assert project(entry_at(league_challenge, participant_count: 227))
+      assert_equal 10, project(entry_at(league_challenge, participant_count: 600)).rounds
     end
 
     # The 2025 season (ending 2025-08-31) has no sourced grid: #273 sourced 2026 and 2027 only.
@@ -224,13 +225,17 @@ module Tournaments
       assert project(stuttgart_entry)
       assert_nil project(stuttgart_entry(placement: 40))
       assert_nil project(stuttgart_entry, today: EVENT_DAY + 1)
-      # Paid depth 32 but no Swiss rounds: the rounds guard alone.
-      assert_nil project(entry_at(league_challenge, participant_count: 227))
-      # Rounds 7 but no 2028 grid: the depth guard alone, on an event not yet past.
-      next_season = entry_at(league_challenge(date: Date.new(2027, 9, 4)), participant_count: 121)
-      assert_equal 7, next_season.swiss_rounds
-      assert_nil next_season.paid_depth
-      assert_nil project(next_season, today: Date.new(2027, 9, 4))
+      # A paid depth but no Swiss rounds: the rounds guard alone.
+      tiny = entry_at(league_challenge, participant_count: 3)
+      assert_nil tiny.swiss_rounds
+      assert tiny.paid_depth
+      assert_nil project(tiny)
+      # Rounds and depth are sourced for the same seasons, so no real event has rounds without a
+      # depth: the depth guard alone needs a stub.
+      no_depth = stuttgart_entry.reload
+      no_depth.define_singleton_method(:paid_depth) { nil }
+      assert_equal 7, no_depth.swiss_rounds
+      assert_nil EntryProjection.call(entry: no_depth, tournament: no_depth.tournament, today: EVENT_DAY, win_rate: nil)
     end
 
     test "a win rate is read as a plain decimal whole number, never as Ruby would read a literal" do
@@ -252,8 +257,8 @@ module Tournaments
       assert_equal Rational(729, 3125), probability
     end
 
-    test "the draw alternative goes when its total is out: League Challenge 16 has nothing below the line" do
-      entry = entry_at(league_challenge, participant_count: 16)
+    test "the draw alternative goes when its total is out: League Challenge 32 has nothing below the line" do
+      entry = entry_at(league_challenge, participant_count: 32)
 
       projection = project(entry)
 

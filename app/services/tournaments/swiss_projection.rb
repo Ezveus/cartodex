@@ -83,7 +83,8 @@ module Tournaments
 
     # Whether any paid place is left below the line's bracket. Without one, a total under the line
     # ranks behind a bracket that already fills the paid places, and nothing below the line is
-    # borderline — 7 of the 446 official (tier, field) pairs, League Challenge 16 among them.
+    # borderline — measured on fields 4–600, League Challenge 4, 8 and 32 and League Cup 4, 8
+    # and 128.
     def room_below_line?
       !safe_wins.nil? && safe_wins.positive? && at_least(safe_wins) < paid_depth
     end

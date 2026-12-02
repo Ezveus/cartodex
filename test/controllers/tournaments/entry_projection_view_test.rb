@@ -219,12 +219,12 @@ module Tournaments
     end
 
     test "a line whose bracket fills every paid place leaves nothing borderline below it" do
-      # League Challenge, 16 players: 5 rounds, paid to 8th; 3-2 fills 4th–8th exactly.
-      entry = entry_at(league_challenge, participant_count: 16)
+      # League Challenge, 32 players: 5 rounds, paid to 16th; 3-2 fills 7th–16th exactly.
+      entry = entry_at(league_challenge, participant_count: 32)
 
       get tournament_entry_path(entry.tournament, entry)
 
-      assert_select cell, text: "3-2 (9 pts), around 4th–8th. Nothing below it is paid: 2-3 (6 pts) ranks behind every place the line fills."
+      assert_select cell, text: "3-2 (9 pts), around 7th–16th. Nothing below it is paid: 2-3 (6 pts) ranks behind every place the line fills."
       assert_select cell, text: "3 wins in the 5 remaining rounds."
       assert_select cell, text: /borderline/, count: 0
     end

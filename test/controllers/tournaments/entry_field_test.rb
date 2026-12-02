@@ -42,7 +42,7 @@ module Tournaments
 
       get tournament_entry_path(entry.tournament, entry)
 
-      assert_select ".data-table-cell", text: "No top cut. CP paid down to 32nd."
+      assert_select ".data-table-cell", text: "10 Swiss rounds, no top cut. CP paid down to 32nd."
       assert_select ".data-table-cell", text: /Top \d/, count: 0
       assert_select ".data-table-cell", text: "— (reference: 15)"
     end

@@ -78,7 +78,7 @@ module Tournaments
     end
 
     test "a line whose bracket fills the paid places exactly leaves no share and nothing borderline below it" do
-      # League Challenge 16: 5 rounds, paid to 8th, and at least 3 wins is exactly 8 players.
+      # 16 players over 5 rounds, paid to 8th: at least 3 wins is exactly 8 players.
       swiss = SwissProjection.new(field: 16, rounds: 5, paid_depth: 8)
 
       assert_equal 3, swiss.safe_wins

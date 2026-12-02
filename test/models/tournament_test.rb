@@ -298,7 +298,8 @@ class TournamentTest < ActiveSupport::TestCase
     assert_equal 4, challenge.swiss_rounds_for(9)
     assert_equal 7, challenge.swiss_rounds_for(121)
     assert_equal 8, challenge.swiss_rounds_for(226)
-    assert_nil challenge.swiss_rounds_for(227)
+    assert_equal 8, challenge.swiss_rounds_for(227), "the handbook goes on past 226"
+    assert_equal 10, challenge.swiss_rounds_for(5000)
     assert_nil challenge.swiss_rounds_for(nil)
     assert_equal 7, build_tournament(tier: "league_cup").swiss_rounds_for(121)
     assert_nil build_tournament(tier: "regional").swiss_rounds_for(121)
@@ -509,15 +510,33 @@ class TournamentTest < ActiveSupport::TestCase
     assert_equal 0, event.championship_points_for(3, 2), "a known field below the kicker still pays 0"
   end
 
-  test "Swiss rounds change exactly at each official boundary" do
-    challenge = build_tournament(tier: "league_challenge")
-
-    { 8 => 3, 9 => 4, 12 => 4, 13 => 5, 20 => 5, 21 => 5, 32 => 5, 33 => 6, 64 => 6, 65 => 7,
-      128 => 7, 129 => 8 }.each do |field, rounds|
-      assert_equal rounds, challenge.swiss_rounds_for(field), "field #{field}"
+  # Handbook "Variant #2" (League Challenge) and "Variant #3" (League Cup), transcribed in
+  # docs/superpowers/specs/2026-11-29-cp-grids-sourced-design.md. Both edges of every row.
+  test "Swiss rounds change exactly at each official boundary, per league tier" do
+    {
+      "league_challenge" => { 4 => 3, 8 => 3, 9 => 4, 16 => 4, 17 => 5, 32 => 5, 33 => 6, 64 => 6,
+                              65 => 7, 128 => 7, 129 => 8, 256 => 8, 257 => 9, 512 => 9, 513 => 10 },
+      "league_cup" => { 4 => 3, 8 => 3, 9 => 4, 12 => 4, 13 => 5, 20 => 5, 21 => 5, 32 => 5, 33 => 6,
+                        64 => 6, 65 => 7, 128 => 7, 129 => 8, 226 => 8, 227 => 9, 409 => 9, 410 => 10 }
+    }.each do |tier, rows|
+      event = build_tournament(tier: tier)
+      rows.each { |field, rounds| assert_equal rounds, event.swiss_rounds_for(field), "#{tier} field #{field}" }
+      assert_nil event.swiss_rounds_for(3), tier
     end
     %w[regional international worlds other].each do |tier|
       assert_nil build_tournament(tier: tier).swiss_rounds_for(50), tier
+    end
+  end
+
+  # The rounds come from the handbook revisions that cover 2026 and 2027, like the cut: an event
+  # a day before the 2026 season gets no rounds, the same event a day later does.
+  test "Swiss rounds are said only for the seasons the handbook was read for" do
+    %w[league_challenge league_cup].each do |tier|
+      assert_nil build_tournament(tier: tier, date: Date.new(2025, 8, 31)).swiss_rounds_for(20), tier
+      assert_equal 5, build_tournament(tier: tier, date: Date.new(2025, 9, 1)).swiss_rounds_for(20), tier
+      assert_equal 5, build_tournament(tier: tier, date: Date.new(2027, 8, 31)).swiss_rounds_for(20), tier
+      assert_nil build_tournament(tier: tier, date: Date.new(2027, 9, 1)).swiss_rounds_for(20), tier
+      assert_nil build_tournament(tier: tier, date: nil).swiss_rounds_for(20), tier
     end
   end
 

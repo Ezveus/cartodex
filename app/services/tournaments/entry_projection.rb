@@ -63,8 +63,9 @@ module Tournaments
       return if rounds.nil? || depth.nil?
 
       swiss = SwissProjection.new(field: @entry.field_size, rounds:, paid_depth: depth)
-      # Unreachable from the official tables (an undefeated bracket is under one player for every
-      # field 4–226), and kept because every Result method below reads the line.
+      # Reachable only past 32,768 players, where a 10-round League Challenge leaves more
+      # undefeated players than its 32 paid places, and kept because every Result method below
+      # reads the line.
       return if swiss.safe_wins.nil?
 
       build(swiss)

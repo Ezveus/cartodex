@@ -41,10 +41,19 @@ module Tournaments
         end
       end
 
-      # SWISS_ROUNDS (#272) is not keyed on season, the cut is: a 2025-season League Challenge
-      # still prints its rounds, and nothing about a cut it has no sourced structure for.
-      test "a 2025-season League Challenge prints its rounds alone" do
-        assert_equal "5 Swiss rounds.", summary(tier: "league_challenge", count: 20, date: Date.new(2025, 8, 31)).structure
+      # The rounds are keyed on season like the cut: the 2025 season has no sourced structure and
+      # no grid, so a League Challenge then says nothing past its field.
+      test "a 2025-season League Challenge says nothing about its structure" do
+        last_season = summary(tier: "league_challenge", count: 20, date: Date.new(2025, 8, 31))
+
+        assert_equal "", last_season.structure
+        assert_equal "Field 20", last_season.sentence
+      end
+
+      # Handbook Variant #2: 13–16 players play 4 rounds at a League Challenge, 5 at a League Cup.
+      test "a League Challenge and a League Cup of 14 read their own round tables" do
+        assert_match(/\A4 Swiss rounds, no top cut\./, summary(tier: "league_challenge", count: 14).structure)
+        assert_match(/\A5 Swiss rounds, top 4 \(indicative\)\./, summary(tier: "league_cup", count: 14).structure)
       end
 
       test "a two-phase event below the phase-two line prints its rounds without phases" do

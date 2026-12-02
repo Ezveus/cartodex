@@ -116,16 +116,23 @@ class Tournament < ApplicationRecord
     }
   }.freeze
 
-  # Swiss rounds by division field, at the two league tiers only (#272); the larger events run the
-  # two-phase structure below. Not keyed on season. These rows are the handbook's League Cup table
-  # ("Variant #3", below) cut at 226: a League Challenge runs "Variant #2", which plays 4 rounds
-  # at 13–16 players rather than 5, and both variants go on to 9 and 10 rounds past 226. Left as is
-  # because #274 reads it; the owner decides (#273).
-  SWISS_ROUNDS = [
-    [ 4..8, 3 ], [ 9..12, 4 ], [ 13..20, 5 ], [ 21..32, 5 ], [ 33..64, 6 ], [ 65..128, 7 ],
-    [ 129..226, 8 ]
-  ].freeze
-  SWISS_ROUND_TIERS = %w[league_challenge league_cup].freeze
+  # Swiss rounds by division field at the two league tiers, from the same handbook revisions as
+  # STRUCTURE_SEASONS below and keyed on those seasons like the rest of the structure: a League
+  # Challenge runs "Variant #2: TCG Swiss Rounds Only", a League Cup "Variant #3: TCG Single Day".
+  # The two differ, and the difference is load-bearing: 13–16 players play 4 rounds at a League
+  # Challenge and 5 at a League Cup, and the open-ended last row is 513+ at one and 410+ at the
+  # other. #272 shipped the League Cup's rows for both tiers, cut at 226 (#273 found it). The
+  # larger tiers run TWO_PHASE_STRUCTURE.
+  SWISS_ROUNDS = {
+    "league_challenge" => [
+      [ 4..8, 3 ], [ 9..16, 4 ], [ 17..32, 5 ], [ 33..64, 6 ], [ 65..128, 7 ], [ 129..256, 8 ],
+      [ 257..512, 9 ], [ 513..Float::INFINITY, 10 ]
+    ],
+    "league_cup" => [
+      [ 4..8, 3 ], [ 9..12, 4 ], [ 13..20, 5 ], [ 21..32, 5 ], [ 33..64, 6 ], [ 65..128, 7 ],
+      [ 129..226, 8 ], [ 227..409, 9 ], [ 410..Float::INFINITY, 10 ]
+    ]
+  }.freeze
 
   # One player's field size, resolved: `division` names the event's column it was read from
   # ("masters"), or is nil when the number is the participation's own fallback count. Built by
@@ -286,12 +293,12 @@ class Tournament < ApplicationRecord
     grid.select { |_range, _points, kicker| field >= kicker }.map { |range, _points, _kicker| range.end }.max
   end
 
-  # Swiss rounds for a division of `field` players, at a league tier only; nil outside the
-  # official table's 4–226.
+  # Swiss rounds for a division of `field` players, at a league tier only; nil below 4 players,
+  # at any other tier, and outside STRUCTURE_SEASONS.
   def swiss_rounds_for(field)
-    return if field.nil? || SWISS_ROUND_TIERS.exclude?(tier)
+    return if field.nil? || !structure_sourced?
 
-    SWISS_ROUNDS.find { |range, _rounds| range.cover?(field) }&.last
+    SWISS_ROUNDS[tier]&.find { |range, _rounds| range.cover?(field) }&.last
   end
 
   # The top cut for a division of `field` players, or nil — which means either "no cut" or "not
