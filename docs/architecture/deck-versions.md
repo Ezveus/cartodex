@@ -72,7 +72,9 @@ detaching or clearing the edit form's tournament needs nothing else. The CHECK
 which is why `TournamentEntry` lost `dependent: :nullify` (an `update_all` of the entry id alone)
 for `#release_results`, and why the bulk attach is `Tournaments::ResultAttacher`, numbering the
 attached results from the participation's highest round + 1 in played order (`played_at` NULL last,
-`created_at`, `id` — the migration's backfill order) inside `serialized_transaction`. **`bye`**
+`created_at`, `id` — the migration's backfill order) inside `serialized_transaction`, all or
+nothing: an attach that would number a result past `DeckResult::MAX_ROUND` (99) writes nothing,
+since `update_all` skips the validation that caps a round. **`bye`**
 (`DeckResult::BYE`, in `RESULTS` but not in `GAME_RESULTS`) exists only inside a participation
 (validation, plus the CHECK `deck_results_bye_within_participation`), drops any archetype or score
 it is given, and is counted by no statistic: `Deck#result_counts` is keyed on `GAME_RESULTS`, every

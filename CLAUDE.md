@@ -476,7 +476,9 @@ count), names a gap below it rather than guessing its points, and sets aside rou
 reads the `deck_results` `set_entry` preloads and costs no query, which
 `entry_projection_view_test.rb` holds by counting cached statements too. The win rate is
 `?win_rate=` (whole 1..99, else 50 with a sentence) and is never stored; the form reloads the
-`entry_projection` Turbo Frame alone. See
+`entry_projection` Turbo Frame alone, so the page renders that frame **always**, empty when there is
+nothing to project — a form left open past the event's day otherwise met Turbo's "Content missing".
+See
 `docs/superpowers/specs/2026-11-29-participation-projection-design.md`.
 
 **The card page shows the reader's own copies of that printing** (`Cards::AllocationSection`, signed in only — a visitor's page issues no extra query): `Availability` for that one `card_id` and the decks `Allocations::PhysicalDecksByCard` lists as holding real copies, each with its `owned_copies`. It is a Turbo Frame that `card_allocation_controller.js` reloads from the server on every `collection-quantity:changed`, and **not** a sum the browser keeps from the counter's `delta`: a printing can be several `collections` rows (language, finish) and owned is their sum, which only the server has. The frame is `target: "_top"`, or a deck link would load into it and find no frame. `PhysicalDecksByCard`'s rows now carry `owned_copies` and come back ordered by `LOWER(decks.name)`, then `decks.id`, which the `/over_allocations` report and `list_over_allocations` inherit. See `docs/superpowers/specs/2026-10-24-card-page-allocation-design.md`.
