@@ -83,7 +83,10 @@ module Tournaments
 
           if @entry.deck_results.any?
             render Ui::DataTable.new(columns: %w[Round Date Result Match Archetype Actions]) do |t|
-              @entry.deck_results.in_round_order.each do |result|
+              # Sorted in Ruby, over the association the controller preloaded with each result's
+              # archetype: an `order` here builds a fresh relation, which re-reads the results and
+              # then their archetypes one query each.
+              @entry.deck_results.sort_by { |result| [ result.round, result.id ] }.each do |result|
                 t.row do
                   t.cell { result.round.to_s }
                   t.cell { result.played_at&.strftime("%Y-%m-%d %H:%M") || "—" }

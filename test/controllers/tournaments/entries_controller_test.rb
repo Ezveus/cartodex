@@ -37,6 +37,25 @@ module Tournaments
       end
     end
 
+    # The results table reads the deck_results set_entry preloads with their archetypes; ordering
+    # them through a relation re-read the results and then each archetype one query at a time.
+    test "show reads the results and their archetypes once, whatever their number" do
+      DeckResult.where(tournament_entry: @entry).delete_all
+      [ archetypes(:ogerpon), archetypes(:budew_ogerpon), archetypes(:standings_marker) ].each_with_index do |archetype, index|
+        @deck.deck_results.create!(result: "win", tournament_entry: @entry, round: index + 1, archetype: archetype)
+      end
+      get tournament_entry_path(@tournament, @entry) # warm the session
+
+      log = ActiveRecord::Base.uncached { capture_queries { get tournament_entry_path(@tournament, @entry) } }
+
+      assert_response :success
+      # The unattached results the attach form offers are a separate read, with tournament_entry_id IS NULL.
+      { %(FROM "deck_results" WHERE "deck_results"."tournament_entry_id" = ?) => 1, %(FROM "archetypes") => 1 }.each do |read, expected|
+        actual = log.count { |sql| sql.include?(read) }
+        assert_equal expected, actual, "#{read} read #{actual} times:\n#{log.join("\n")}"
+      end
+    end
+
     test "cannot show another member's participation" do
       get tournament_entry_path(tournaments(:two), tournament_entries(:two))
 

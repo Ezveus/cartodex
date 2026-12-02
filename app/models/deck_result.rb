@@ -22,7 +22,6 @@ class DeckResult < ApplicationRecord
   GAME_OUTCOMES = %w[W L T D].freeze # per-game: win / loss / timeout / draw
 
   scope :games, -> { where.not(result: BYE) }
-  scope :in_round_order, -> { order(:round, :id) }
 
   before_validation :normalize_score
   # Before derive_result_from_score, which would otherwise read a leftover BO3 score and turn the
