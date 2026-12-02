@@ -1,6 +1,8 @@
 module Tournaments
   module Entries
     class ShowView < ApplicationComponent
+      include Phlex::Rails::Helpers::TurboFrameTag
+
       # The event comes in rather than off the entry: EntriesController loads it through
       # Tournament.with_standard_pool (the pool and both of its card-set bounds, which
       # EventDetails prints through format_label), and entry.tournament is a fresh record that
@@ -19,7 +21,14 @@ module Tournaments
           header_section
           render Tournaments::EventDetails.new(tournament: @tournament)
           entry_section
-          render ProjectionSection.new(projection: @projection, tournament: @tournament, entry: @entry) if @projection
+          if @projection
+            render ProjectionSection.new(projection: @projection, tournament: @tournament, entry: @entry)
+          else
+            # Empty, but present: the win-rate form reloads this frame alone, and a form left open
+            # past the event's day, or past a placement recorded in another tab, would otherwise
+            # get a response with no such frame — Turbo's "Content missing" in place of the section.
+            turbo_frame_tag(ProjectionSection::FRAME_ID)
+          end
           results_section
           unassigned_section
         end
@@ -107,7 +116,7 @@ module Tournaments
       # offers what can be done with it instead.
       def result_action(result)
         if result.bye?
-          button_to "Delete", deck_deck_result_path(@entry.deck, result),
+          button_to "Delete", deck_deck_result_path(@entry.deck, result, return_to: "entry"),
             method: :delete, class: "btn btn-danger btn-sm",
             form: { data: { turbo_confirm: "Delete this bye?" } }
         else

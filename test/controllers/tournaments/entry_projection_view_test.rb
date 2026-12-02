@@ -81,15 +81,27 @@ module Tournaments
     test "nothing once a placement is recorded, once the day is over, or for a Regional" do
       placed = stuttgart_entry(placement: 12)
       get tournament_entry_path(placed.tournament, placed)
-      assert_select "#entry_projection", count: 0
+      assert_no_projection
 
       yesterday = entry_at(league_challenge(date: EVENT_DAY - 1), participant_count: 121)
       get tournament_entry_path(yesterday.tournament, yesterday)
-      assert_select "#entry_projection", count: 0
+      assert_no_projection
 
       regional = entry_at(league_challenge(tier: "regional"), participant_count: 121)
       get tournament_entry_path(regional.tournament, regional)
-      assert_select "#entry_projection", count: 0
+      assert_no_projection
+    end
+
+    # The win-rate form reloads the frame alone. A form left open past the event's day, or past a
+    # placement recorded in another tab, must still find its frame — empty — in the response, or
+    # Turbo replaces the section with "Content missing".
+    test "a frame reload after the projection is gone answers the frame, empty" do
+      entry = entry_at(league_challenge(date: EVENT_DAY - 1), participant_count: 121)
+
+      get tournament_entry_path(entry.tournament, entry, win_rate: "60"), headers: { "Turbo-Frame" => "entry_projection" }
+
+      assert_response :success
+      assert_no_projection
     end
 
     test "the projection costs no query beyond the page without it" do
@@ -102,12 +114,12 @@ module Tournaments
       # Cached statements count too: a projection that re-read the results with the results table's
       # own SQL would be served by the query cache, and a count of real queries would not see it.
       with_projection = count_queries { get path }
-      assert_select "#entry_projection", count: 1
+      assert_select "#entry_projection .tournament-projection", count: 1
       # The same page with the projection's first guard closed.
       entry.update_columns(placement: 40)
       without = count_queries { get path }
 
-      assert_select "#entry_projection", count: 0
+      assert_no_projection
       assert_equal without, with_projection
     end
 
@@ -122,7 +134,7 @@ module Tournaments
 
       get tournament_entry_path(entry.tournament, entry)
 
-      assert_select "#entry_projection", count: 0
+      assert_no_projection
     ensure
       ENV["TZ"] = zone
     end
@@ -261,6 +273,11 @@ module Tournaments
     private
 
     def cell = ".tournament-projection .data-table-cell"
+
+    def assert_no_projection
+      assert_select "turbo-frame#entry_projection", count: 1
+      assert_select "turbo-frame#entry_projection *", count: 0
+    end
 
     def count_queries(&block)
       count = 0
