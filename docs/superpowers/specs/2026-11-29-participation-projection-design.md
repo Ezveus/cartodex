@@ -1,5 +1,11 @@
 # Participation in progress: the record still needed to reach the paid places (#274)
 
+> **Changed on the batch integration branch (owner's answer, 2026-12-02):** `SWISS_ROUNDS` is now
+> keyed on tier — handbook Variant #2 for a League Challenge, Variant #3 for a League Cup, both
+> open-ended (513+ and 410+ play 10 rounds) — and `#swiss_rounds_for` answers only within
+> `STRUCTURE_SEASONS` (2026, 2027). Where this document says "4–226" or counts "446 official
+> (tier, field) pairs", it describes the table as first shipped.
+
 ## What it does
 
 On a participation whose event is today or later and whose placement is not recorded yet, the entry
@@ -59,7 +65,9 @@ field 121, 7 rounds, CP paid down to 32nd):
   records at Stuttgart, printed "about 14 %", and "less than 1 %" under one per cent (League
   Challenge 220: 0.42 %). That is the issue's "5-2 in, 4-2-1 borderline, 4-3 almost always out".
 - **No room below the line.** On 7 of the 446 official (tier, field) pairs (League Challenge 4, 8, 16, 32; League Cup 4, 8, 128) the line's bracket fills the
-  paid places exactly (League Challenge 16: 3-2 is 4th–8th of 8 paid). A total under the line then
+  paid places exactly (League Challenge 16: 3-2 is 4th–8th of 8 paid). With the per-tier tables
+  (note above), measured on fields 4–2000: League Challenge 4, 8, 32 and League Cup 4, 8, 128 —
+  a League Challenge of 16 plays 4 rounds and has room below its line. A total under the line then
   ranks behind every paid place, so nothing is borderline and the page says "Nothing below it is
   paid" instead of "about 0 %" beside a borderline band (found by the truthfulness review).
 - A placement range whose two ends coincide prints once ("around 2nd", League Challenge 4).

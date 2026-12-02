@@ -39,6 +39,8 @@ a (season, tier) is a data-only change (#273). The season is
 `Tournament#paid_depth_for(field)` — the last placement of the deepest band whose kicker the field
 meets (`nil` without a grid or a field). `Tournament#swiss_rounds_for(field)` — the official
 rounds table (4–8 → 3 … 129–226 → 8), League Challenge and League Cup only, `nil` outside 4–226.
+*(Since replaced on the batch integration branch: one handbook table per league tier, open-ended,
+and `nil` outside `STRUCTURE_SEASONS` — see `Tournament::SWISS_ROUNDS`.)*
 `Tournament#top_cut_for(field)` — League Challenge `nil` always; other tiers `TOP_CUT_BANDS` as
 before (unverified, #273).
 

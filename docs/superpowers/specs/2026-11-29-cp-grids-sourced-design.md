@@ -160,9 +160,10 @@ Methods (`#top_cut_for` keeps its signature):
   which says nothing there.
 - A league tier: unchanged wording, rounds from `#swiss_rounds_for`.
 - The cut clause is printed only when `#top_cut_known?`; a tier or season with nothing sourced
-  prints no cut clause rather than "no top cut". The rounds clause still follows #272's
-  `SWISS_ROUNDS`, which is not season-keyed: a 2025-season League Challenge of 20 prints
-  "5 Swiss rounds." alone.
+  prints no cut clause rather than "no top cut". The rounds clause follows `SWISS_ROUNDS`, which
+  #272 left unkeyed on season (a 2025-season League Challenge of 20 printed "5 Swiss rounds."
+  alone); since the owner's answer it is season-keyed too, and that event prints nothing
+  structural.
 - The entry page prints "—" for an empty structure; the edit form's count hint falls back to its
   generic sentence.
 - `#sentence` drops the arrow when the structure is empty.
