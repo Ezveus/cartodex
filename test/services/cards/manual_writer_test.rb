@@ -280,14 +280,34 @@ class Cards::ManualWriterTest < ActiveSupport::TestCase
     assert_equal plain.reload.fingerprint, curly.fingerprint
   end
 
-  test "slot values are folded the same way, and a blank ability effect is nil" do
+  test "slot names are folded the same way, and a blank ability effect is nil" do
     card = Card.new
     assert write(card, attributes: POKEMON,
-                       attacks: [ EMBER.merge("effect" => " Discard your opponent\u2019s Tool. ") ],
+                       attacks: [ EMBER.merge("name" => " Rosa\u2019s Ember ") ],
                        abilities: [ { "name" => " Rosa\u2019s Blaze ", "effect" => "  " } ])
 
-    assert_equal [ "Discard your opponent's Tool." ], card.reload.attacks.pluck(:effect)
+    assert_equal [ "Rosa's Ember" ], card.reload.attacks.pluck(:name)
     assert_equal [ [ "Rosa's Blaze", nil ] ], card.abilities.pluck(:name, :effect)
+  end
+
+  # Effects are no fingerprint input, and Limitless writes U+2019 in 219 of them (dev catalogue):
+  # folding there made opening and saving a scraped card rewrite its text.
+  test "an unchanged edit leaves the typographic apostrophes of effect text alone" do
+    card = settled(cards(:honedge))
+    curly = "Discard your opponent\u2019s Tool."
+    card.update_columns(effect: curly)
+    card.attacks.update_all(effect: curly)
+    card.abilities.create!(name: "Keen Edge", effect: curly, position: 0)
+    card.reload
+
+    assert write(card, attributes: { "effect" => curly },
+                       attacks: card.attacks.map { _1.attributes.slice(*%w[name cost damage effect]) },
+                       abilities: card.abilities.map { _1.attributes.slice(*%w[name effect]) })
+
+    card.reload
+    assert_equal curly, card.effect
+    assert_equal [ curly ], card.attacks.pluck(:effect)
+    assert_equal [ curly ], card.abilities.pluck(:effect)
   end
 
   test "an unchanged edit of a card with nil artist and stage leaves them nil" do
@@ -312,6 +332,18 @@ class Cards::ManualWriterTest < ActiveSupport::TestCase
                                   EMBER.merge("name" => "D", "damage" => "30+") ])
 
     assert_equal [ "110\u00d7", "20\u00d7", "110\u00d7", "30+" ], card.reload.attacks.pluck(:damage)
+  end
+
+  # No damage in the catalogue carries a space before its sign, so a typed "20 x" or "20 \u00d7" would
+  # fingerprint apart from the scraped "20\u00d7".
+  test "a space between the digits and the multiplication sign is dropped" do
+    card = Card.new
+    assert write(card, attributes: POKEMON,
+                       attacks: [ EMBER.merge("name" => "A", "damage" => "20 x"),
+                                  EMBER.merge("name" => "B", "damage" => "20 \u00d7"),
+                                  EMBER.merge("name" => "C", "damage" => "20  X") ])
+
+    assert_equal [ "20\u00d7" ] * 3, card.reload.attacks.pluck(:damage)
   end
 
   test "an Energy named like an ex gets no Pokémon subtype" do

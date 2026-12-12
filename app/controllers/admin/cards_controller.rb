@@ -60,8 +60,10 @@ module Admin
 
     # Label assignments and archetypes are keyed on fingerprints and their resync tasks walk the
     # whole catalogue, so a moved fingerprint is reported rather than repaired here. While another
-    # printing still carries the old fingerprint the resync finds it alive and moves nothing, so
-    # naming the tasks there would promise a repair that does not happen.
+    # printing still carries the old fingerprint the label resync finds it alive and moves nothing,
+    # so that task is named only when none does. The archetype resync is named either way: it
+    # recomputes the index columns from the card an archetype points at, so an archetype built on
+    # this printing keeps the old value in them until it runs, whatever the other printings carry.
     def update_notice(old_fingerprint)
       notice = "Card updated."
       return notice unless @card.saved_change_to_fingerprint?
@@ -70,7 +72,8 @@ module Admin
       others = Card.where(fingerprint: old_fingerprint).where.not(id: @card.id).count
       if others.positive?
         "#{moved}; #{others} other printing(s) keep #{old_fingerprint}: label assignments stay with them, " \
-          "and an archetype built on this printing now matches #{@card.fingerprint} only."
+          "and an archetype built on this printing now matches #{@card.fingerprint} only: " \
+          "run bin/rails archetypes:resync_fingerprints."
       else
         "#{moved}: run bin/rails card_labels:resync_fingerprints and bin/rails archetypes:resync_fingerprints."
       end

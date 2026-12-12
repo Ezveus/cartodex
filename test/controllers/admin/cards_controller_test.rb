@@ -403,8 +403,30 @@ class Admin::CardsControllerTest < ActionDispatch::IntegrationTest
     assert_not_equal old_fingerprint, new_fingerprint
     assert_equal "Card updated. Its fingerprint moved from #{old_fingerprint} to #{new_fingerprint}; " \
                  "1 other printing(s) keep #{old_fingerprint}: label assignments stay with them, " \
-                 "and an archetype built on this printing now matches #{new_fingerprint} only.",
+                 "and an archetype built on this printing now matches #{new_fingerprint} only: " \
+                 "run bin/rails archetypes:resync_fingerprints.",
                  flash[:notice]
+  end
+
+  # The label resync finds the old fingerprint alive and moves nothing, but the archetype resync
+  # recomputes from the card an archetype points at: its index columns stay stale until it runs.
+  test "with a reprint keeping the old fingerprint, the archetype resync named still has work to do" do
+    card = settle(cards(:honedge))
+    old_fingerprint = card.fingerprint
+    reprint = Card.new(card.attributes.slice(*%w[name card_type hp type_symbol retreat_cost rarity set_name])
+                           .merge("set_number" => "999"))
+    reprint.attacks.build(name: "Cut", cost: "C", damage: "10", position: 0)
+    reprint.save!
+    archetype = Archetype.create!(primary_card: card)
+
+    get edit_admin_card_path(card)
+    submit_form("card[hp]" => "80")
+
+    assert_equal old_fingerprint, archetype.reload.primary_fingerprint, "sanity: the edit leaves the column stale"
+    assert_includes flash[:notice], "run bin/rails archetypes:resync_fingerprints"
+    assert_not_includes flash[:notice], "card_labels:resync_fingerprints"
+    assert_equal 1, Archetypes::FingerprintSync.call.updated
+    assert_equal card.reload.fingerprint, archetype.reload.primary_fingerprint
   end
 
   test "the attack and ability slots sit in form fieldsets" do

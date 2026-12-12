@@ -13,7 +13,9 @@ module Cards
 
     def initialize(card, attributes:, attacks:, abilities:)
       @card = card
-      @attributes = attributes.to_h.transform_values { _1.is_a?(String) ? clean(_1) : _1 }
+      @attributes = attributes.to_h.to_h do |key, value|
+        [ key, value.is_a?(String) ? clean(value, fold: key.to_s == "name") : value ]
+      end
       @attacks = attacks
       @abilities = abilities
     end
@@ -57,18 +59,22 @@ module Cards
 
       attacks.each_with_index do |slot, position|
         @card.attacks.build(name: slot["name"], cost: slot["cost"] || "0",
-                            damage: slot["damage"]&.sub(/\A(\d+)[xX]\z/, "\\1\u00d7"), effect: slot["effect"], position:)
+                            damage: slot["damage"]&.sub(/\A(\d+)\s*[xX\u00d7]\z/, "\\1\u00d7"), effect: slot["effect"], position:)
       end
       abilities.each_with_index do |slot, position|
         @card.abilities.build(name: slot["name"], effect: slot["effect"], position:)
       end
     end
 
-    # The rule Cards::OfficialParser#text applies to scraped text, so a hand-typed "Rosa’s" joins
-    # its scraped reprint's fingerprint. Blank is nil, not "": Decks::Exporter tells a basic energy
-    # by a nil type_symbol, and an untouched optional field must not turn nil into "" on an edit.
-    def clean(value)
-      value.strip.tr("\u2019", "'").presence
+    # Blank is nil, not "": Decks::Exporter tells a basic energy by a nil type_symbol, and an
+    # untouched optional field must not turn nil into "" on an edit. A name — the card's, an
+    # attack's, an ability's — is a fingerprint input, so it gets Cards::OfficialParser#text's fold
+    # and a hand-typed "Rosa’s" joins its scraped reprint. Nothing else is folded: Limitless writes
+    # U+2019 in effect text, and folding it made an unchanged edit rewrite a scraped card's text.
+    def clean(value, fold: false)
+      value = value.strip
+      value = value.tr("\u2019", "'") if fold
+      value.presence
     end
 
     # A slot left entirely blank is an unused slot; one with text but no name is refused rather than
@@ -76,7 +82,7 @@ module Cards
     def kept_slots(slots, fields, label)
       errors = []
       kept = slots.each_with_index.filter_map do |slot, index|
-        values = fields.to_h { [ _1, clean(slot[_1].to_s) ] }
+        values = fields.to_h { [ _1, clean(slot[_1].to_s, fold: _1 == "name") ] }
         next if values.values.all?(&:nil?)
         if values["name"].nil?
           errors << "#{label} #{index + 1} needs a name"
