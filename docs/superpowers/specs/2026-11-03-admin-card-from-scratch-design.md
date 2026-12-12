@@ -49,15 +49,21 @@ list keeps it as an option.
   reprint: positions are 0-based over kept slots, values are stripped, blank damage and effect are
   nil, and **a named attack with a blank cost is stored as `"0"`** — the way Limitless writes its free
   attacks; an empty string would give the card a fingerprint no other printing shares.
-- **Every posted string is cleaned the way the importers write the catalogue**: stripped, U+2019
-  folded to U+0027 (`Cards::OfficialParser`'s rule — a Trainer's fingerprint is `SHA256(name)`, so one
-  typographic apostrophe makes a reprint its own island), and **blank becomes nil**. Measured in
+- **Every posted string is cleaned the way the importers write the catalogue**: stripped, and
+  **blank becomes nil**. A **name** — the card's, an attack's, an ability's — also has U+2019 folded
+  to U+0027 (`Cards::OfficialParser`'s rule — a Trainer's fingerprint is `SHA256(name)`, so one
+  typographic apostrophe makes a reprint its own island). Nothing else is folded: effects are no
+  fingerprint input and Limitless writes U+2019 in 219 of them (4 card, 69 attack, 146 ability
+  effects in development), so folding every field made opening and saving a scraped card rewrite
+  its text (found in the third review). Measured in
   review: without the last step an unchanged edit turned NULL into `""` on 5069 `artist`, 835
   `type_symbol` and 780 `stage` rows of the 5223, and a Basic Energy saved with `type_symbol = ""`
   is exported by `Decks::Exporter#format_energy_name` (which tests `nil?`) as "Fire Energy" instead
   of "Basic {R} Energy". The old nine-field edit form already wrote `""` into `type_symbol`.
-- **A damage of digits followed by `x`/`X` is stored with `×`**: Limitless writes all 432
-  multiplier attacks that way and none with a plain `x`, and damage is a fingerprint input.
+- **A damage of digits followed by `x`/`X`/`×` is stored as digits then `×`, with no space**:
+  Limitless writes all 432 multiplier attacks that way, none with a plain `x` and none with a space
+  before the sign, and damage is a fingerprint input — a typed `20 x` would otherwise fingerprint
+  apart.
 - **Every successful update bumps `updated_at`**, even when only an attack's text changed:
   `Og::CardPayload#digest` folds `updated_at` and the banner is served immutable.
 - **A fingerprint moved by an edit is reported, not repaired.** Label assignments and archetypes
@@ -65,13 +71,17 @@ list keeps it as an option.
   fingerprints before this change (name, HP, type). The update notice says what happened, and the
   two cases differ: when no card carries the old fingerprint any more it names both repair tasks —
   `card_labels:resync_fingerprints`, `archetypes:resync_fingerprints`; when other printings still
-  carry it, it says so and does **not** name them. The label resync only moves an assignment whose
+  carry it, it says so and names the archetype task alone. The label resync only moves an assignment whose
   fingerprint no card carries, so it moves nothing here (measured in review: editing one of two
   Binacle printings, 0 assignments moved) and the labels stay with the other printings. An
   archetype does the opposite: `Decks::ArchetypeDetector.score` reads its member card's *live*
   fingerprint, so an archetype built on the edited printing follows the new value at once, and decks
   playing the other printings stop matching it (measured in the second review pass on Dragapult ex,
-  archetype 2: matched before the edit, not after, with no resync run). The notice says both.
+  archetype 2: matched before the edit, not after, with no resync run). The notice says both. Its
+  index columns do not follow, though: `Archetypes::FingerprintSync` recomputes them from the card
+  the archetype points at, so they keep the old value until `archetypes:resync_fingerprints` runs,
+  and meanwhile an archetype built on a reprint still carrying it is refused as taken. That is why
+  the archetype task is named in this case too (found in the third review).
 - **On create the set is the page's set, code included.** `card_set` comes from the URL, `set_name`
   is forced to its code (shown read-only, any posted value ignored — `Cards::Fetcher` looks a card up
   by the exact `(set_name, set_number)` pair, so a different code would file the card under one set
