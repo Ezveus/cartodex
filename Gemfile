@@ -92,7 +92,7 @@ gem "devise"
 gem "pundit"
 
 # Component library
-gem "phlex-rails", "~> 2.2"
+gem "phlex-rails", "~> 3.0"
 
 # API Support
 gem "rack-cors"
